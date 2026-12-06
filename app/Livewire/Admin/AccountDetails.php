@@ -386,6 +386,11 @@ class AccountDetails extends Component
 
     public function changeWgServer()
     {
+        $this->validate([
+            "configToMoveId" => "required|exists:wireguard_users,id",
+            "newWgServerId" => "required|exists:nas,id",
+        ]);
+
         $account = Accounts::findOrFail($this->accountId);
 
         $result = VpnManagerService::changeWireguardServer(
@@ -395,6 +400,11 @@ class AccountDetails extends Component
         );
 
         if ($result['status']) {
+            $this->configSpeedLimit = [];
+            $baseSpeed = $this->getAccountBaseSpeed();
+            foreach (WireGuardUsers::where("user_id", $this->accountId)->get() as $movedWg) {
+                $this->configSpeedLimit[$movedWg->id] = $movedWg->config_limit ?: $baseSpeed;
+            }
             session()->flash('message', $result['message']);
             $this->isChangeServerModalOpen = false;
             $this->reset(['configToMoveId', 'newWgServerId']);

@@ -100,7 +100,12 @@ enum IssueType: string
             self::PublicKeyMismatch => [RemediationAction::DisableServerPeer, ...$ignore],
             self::IpMismatch => [RemediationAction::SyncDatabaseMetadata, RemediationAction::DisableServerPeer, ...$ignore],
             self::AllowedIpsMismatch => [RemediationAction::DisableServerPeer, ...$ignore],
-            self::PeerOnWrongServer => [RemediationAction::DeleteServerPeer, ...$ignore],
+            self::PeerOnWrongServer => [
+                RemediationAction::DisableServerPeer,
+                RemediationAction::DeleteServerPeer,
+                RemediationAction::SyncDatabaseServer,
+                ...$ignore,
+            ],
             self::OrphanedDatabasePeer => [...$ignore],
             self::ExpiredServicePeerActive, self::QuotaExhaustedPeerActive => [
                 RemediationAction::DisableServerPeer,
@@ -123,7 +128,7 @@ enum IssueType: string
             self::DatabaseActiveServerDisabled => RemediationAction::EnableServerPeer,
             self::PublicKeyMismatch => RemediationAction::DisableServerPeer,
             self::IpMismatch => RemediationAction::SyncDatabaseMetadata,
-            self::PeerOnWrongServer => RemediationAction::DeleteServerPeer,
+            self::PeerOnWrongServer => RemediationAction::DisableServerPeer,
             self::ExpiredServicePeerActive, self::QuotaExhaustedPeerActive => RemediationAction::DisableServerPeer,
             self::QuotaAvailablePeerDisabled => RemediationAction::EnableServerPeer,
             self::SpeedLimitMismatch => RemediationAction::UpdateSpeedLimit,
@@ -133,7 +138,7 @@ enum IssueType: string
 
     public function isFixable(): bool
     {
-        return (bool) array_filter($this->allowedActions(), fn (RemediationAction $a) => $a->touchesServer() || $a === RemediationAction::DisableDatabaseService);
+        return (bool) array_filter($this->allowedActions(), fn (RemediationAction $a) => $a->touchesServer() || in_array($a, [RemediationAction::DisableDatabaseService, RemediationAction::SyncDatabaseServer], true));
     }
 
     /** @return array<string, string> */

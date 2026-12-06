@@ -5,6 +5,8 @@ namespace App\Services\Reconciliation\Cleanup;
 use App\Enums\Reconciliation\ActionStatus;
 use App\Enums\Reconciliation\CleanupReason;
 use App\Enums\Reconciliation\CleanupStatus;
+use App\Enums\Reconciliation\IssueStatus;
+use App\Enums\Reconciliation\IssueType;
 use App\Enums\Reconciliation\LifecycleEventType;
 use App\Enums\Reconciliation\RemediationAction;
 use App\Enums\Reconciliation\RunStatus;
@@ -135,6 +137,34 @@ class CleanupProcessor
             $failed = null;
 
             $wireguardRows = WireGuardUsers::where("user_id", $account->id)->get();
+
+            // Archiving while the live peer is still active on another server would leave the
+            // service usable. Force the operator to disable/sync it from the reconciliation page first.
+            $wrongServerIssue = $wireguardRows->isNotEmpty() && \App\Models\ReconciliationIssue::query()
+                ->whereIn("wireguard_user_id", $wireguardRows->pluck("id")->all())
+                ->where("issue_type", IssueType::PeerOnWrongServer->value)
+                ->whereIn("status", [IssueStatus::Open->value, IssueStatus::Acknowledged->value])
+                ->where(function ($query) {
+                    $query->where("server_disabled", false)->orWhereNull("server_disabled");
+                })
+                ->exists();
+
+            if ($wrongServerIssue) {
+                if (! $dryRun) {
+                    $candidate->forceFill([
+                        "status" => CleanupStatus::Failed,
+                        "error_message" => "Peer روی سرور دیگری فعال است؛ ابتدا در مرکز مغایرت‌ها آن را غیرفعال یا رکورد دیتابیس را همگام کنید.",
+                    ])->save();
+                }
+
+                return [
+                    "id" => $candidateId,
+                    "ok" => false,
+                    "status" => "failed",
+                    "message" => "Peer روی سرور دیگری فعال است؛ ابتدا مغایرت PEER_ON_WRONG_SERVER را از مرکز مغایرت‌ها اصلاح کنید.",
+                ];
+            }
+
             foreach ($wireguardRows as $wg) {
                 $server = Nas::find($wg->server_id);
                 if (! $server) {

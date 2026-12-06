@@ -6,6 +6,7 @@ enum LifecycleEventType: string
 {
     case Created = "CREATED";
     case Renewed = "RENEWED";
+    case ServerChanged = "SERVER_CHANGED";
     case Disabled = "DISABLED";
     case Enabled = "ENABLED";
     case QuotaExhausted = "QUOTA_EXHAUSTED";
@@ -18,6 +19,7 @@ enum LifecycleEventType: string
         return match ($this) {
             self::Created => "ایجاد سرویس",
             self::Renewed => "تمدید موفق",
+            self::ServerChanged => "تغییر سرور WireGuard",
             self::Disabled => "غیرفعال‌سازی",
             self::Enabled => "فعال‌سازی",
             self::QuotaExhausted => "اتمام حجم",

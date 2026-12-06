@@ -11,6 +11,7 @@ enum RemediationAction: string
     case DisableDatabaseService = "DISABLE_DATABASE_SERVICE";
     case SyncDatabaseMetadata = "SYNC_DATABASE_METADATA";
     case UpdateSpeedLimit = "UPDATE_SPEED_LIMIT";
+    case SyncDatabaseServer = "SYNC_DATABASE_SERVER";
     case ChangeServer = "CHANGE_SERVER";
     case MarkForReview = "MARK_FOR_REVIEW";
     case IgnoreIssue = "IGNORE_ISSUE";
@@ -28,6 +29,7 @@ enum RemediationAction: string
             self::DisableDatabaseService => "غیرفعال‌سازی سرویس در دیتابیس",
             self::SyncDatabaseMetadata => "همگام‌سازی اطلاعات دیتابیس از سرور",
             self::UpdateSpeedLimit => "اصلاح محدودیت سرعت",
+            self::SyncDatabaseServer => "انتقال رکورد دیتابیس به این سرور",
             self::ChangeServer => "تغییر سرور مقصد",
             self::MarkForReview => "علامت‌گذاری برای بررسی بعدی",
             self::IgnoreIssue => "نادیده گرفتن مغایرت",
@@ -56,7 +58,7 @@ enum RemediationAction: string
 
     public function requiresConfirmation(): bool
     {
-        return $this->isDestructive() || in_array($this, [self::RecreateServerPeer, self::SyncDatabaseMetadata, self::EnableServerPeer], true);
+        return $this->isDestructive() || in_array($this, [self::RecreateServerPeer, self::SyncDatabaseMetadata, self::SyncDatabaseServer, self::EnableServerPeer], true);
     }
 
     /** @return array<int, self> */

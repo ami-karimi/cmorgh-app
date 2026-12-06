@@ -255,6 +255,12 @@ class AccountDetail extends Component
         );
 
         if ($result['status']) {
+            $this->account->refresh();
+            $this->configSpeedLimit = [];
+            $baseSpeed = $this->getAccountBaseSpeed();
+            foreach (WireGuardUsers::where("user_id", $this->account->id)->get() as $wg) {
+                $this->configSpeedLimit[$wg->id] = $wg->config_limit ?: $baseSpeed;
+            }
             session()->flash('message', $result['message']);
             $this->isChangeServerModalOpen = false;
             $this->reset(['selectedWgConfigId', 'newWgServerId']);

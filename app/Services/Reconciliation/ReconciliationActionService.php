@@ -236,7 +236,12 @@ class ReconciliationActionService
                         return ["ok" => true, "status" => ActionStatus::DryRun->value, "message" => "Dry Run: انتقال به سرور " . $target->name . " امکان‌پذیر است.", "action_id" => $row->id];
                     }
 
-                    $result = \App\Services\VpnManagerService::changeWireguardServer($account, (int) $wg->id, (int) $target->id);
+                    $result = app(\App\Services\WireGuardServerMigrationService::class)->migrate(
+                        $account,
+                        (int) $wg->id,
+                        (int) $target->id,
+                        $actor,
+                    );
                     if (! ($result["status"] ?? false)) {
                         return $this->failAction($row, $issue, RemediationAction::ChangeServer, $actor, (string) ($result["message"] ?? "انتقال ناموفق بود."));
                     }
@@ -425,6 +430,10 @@ class ReconciliationActionService
             $this->assertDeletionSafe($issue);
         }
 
+        if ($action === RemediationAction::SyncDatabaseServer) {
+            $this->assertSyncSafe($issue, $server, $peer);
+        }
+
         if ($action === RemediationAction::EnableServerPeer) {
             if (! $peer || ! $peer->disabled) {
                 return $this->failAction($row, $issue, $action, $actor, "Peer از قبل فعال است یا وجود ندارد.");
@@ -538,17 +547,18 @@ class ReconciliationActionService
 
     private function assertDeletionSafe(ReconciliationIssue $issue): void
     {
-        $query = WireGuardUsers::query();
-        $query->where(function ($q) use ($issue) {
-            if ($issue->peer_public_key) {
-                $q->where("public_key", $issue->peer_public_key);
-            }
-            if ($issue->peer_ip) {
-                $q->orWhere("user_ip", $issue->peer_ip);
-            }
-        });
+        // Public Key is globally unique; IP is only unique inside one server because
+        // every WireGuard server reuses the same 12.11.10.x subnet.
+        if ($issue->peer_public_key) {
+            $matches = WireGuardUsers::where("public_key", $issue->peer_public_key)->get();
+        } elseif ($issue->peer_ip) {
+            $matches = WireGuardUsers::where("server_id", $issue->server_id)
+                ->where("user_ip", $issue->peer_ip)
+                ->get();
+        } else {
+            return;
+        }
 
-        $matches = $query->get();
         foreach ($matches as $match) {
             if ($issue->wireguard_user_id && (int) $match->id === (int) $issue->wireguard_user_id) {
                 continue;
@@ -635,6 +645,7 @@ class ReconciliationActionService
             RemediationAction::RecreateServerPeer => $this->recreate($operator, $server, $issue),
             RemediationAction::SyncDatabaseMetadata => $this->syncMetadata($operator, $server, $issue, $peer, $queues),
             RemediationAction::UpdateSpeedLimit => $this->updateSpeed($operator, $server, $issue),
+            RemediationAction::SyncDatabaseServer => $this->syncDatabaseServer($issue, $server, $peer),
             RemediationAction::DisableDatabaseService => $this->disableDatabaseService($issue, $server),
             default => OperationResult::failure("عملیات پشتیبانی نمی‌شود."),
         };
@@ -648,6 +659,84 @@ class ReconciliationActionService
         }
 
         return $operator->recreatePeer($server, DatabasePeer::fromModel($wg));
+    }
+
+    private function assertSyncSafe(ReconciliationIssue $issue, Nas $server, ?ServerPeer $peer): void
+    {
+        $wg = $issue->wireguard_user_id ? WireGuardUsers::find($issue->wireguard_user_id) : null;
+        if (! $wg) {
+            throw new RuntimeException("رکورد WireGuard برای همگام‌سازی یافت نشد.");
+        }
+
+        if ((int) $wg->server_id === (int) $server->id) {
+            return;
+        }
+
+        if ($wg->public_key && WireGuardUsers::where("public_key", $wg->public_key)->where("id", "!=", $wg->id)->exists()) {
+            throw new RuntimeException("Public Key این رکورد در دیتابیس تکراری است؛ انتقال انجام نشد.");
+        }
+
+        $ip = $peer?->primaryIp() ?: $wg->user_ip;
+        if ($ip && WireGuardUsers::where("server_id", $server->id)->where("user_ip", $ip)->where("id", "!=", $wg->id)->exists()) {
+            throw new RuntimeException("IP {$ip} روی این سرور به رکورد دیگری تخصیص یافته است.");
+        }
+    }
+
+    private function syncDatabaseServer(ReconciliationIssue $issue, Nas $server, ?ServerPeer $peer): OperationResult
+    {
+        if (! $issue->wireguard_user_id) {
+            return OperationResult::failure("رکورد WireGuard برای همگام‌سازی یافت نشد.");
+        }
+
+        $wg = WireGuardUsers::find($issue->wireguard_user_id);
+        if (! $wg) {
+            return OperationResult::failure("رکورد WireGuard برای همگام‌سازی یافت نشد.");
+        }
+
+        if ((int) $wg->server_id === (int) $server->id) {
+            return OperationResult::ok("رکورد دیتابیس از قبل به این سرور متصل است.", ["changed" => false], false);
+        }
+
+        if ($wg->public_key) {
+            $keyConflict = WireGuardUsers::query()
+                ->where("public_key", $wg->public_key)
+                ->where("id", "!=", $wg->id)
+                ->exists();
+            if ($keyConflict) {
+                return OperationResult::failure("Public Key این رکورد در دیتابیس تکراری است؛ انتقال انجام نشد.");
+            }
+        }
+
+        $ip = $peer?->primaryIp() ?: $wg->user_ip;
+        if ($ip) {
+            $ipConflict = WireGuardUsers::query()
+                ->where("server_id", $server->id)
+                ->where("user_ip", $ip)
+                ->where("id", "!=", $wg->id)
+                ->exists();
+            if ($ipConflict) {
+                return OperationResult::failure("IP {$ip} روی سرور {$server->name} به رکورد دیگری تخصیص یافته است.");
+            }
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($wg, $server, $peer, $ip) {
+            $wg->server_id = $server->id;
+            $wg->user_ip = $ip ?: $wg->user_ip;
+            if ($peer) {
+                $wg->is_enabled = $peer->disabled ? 0 : 1;
+            }
+            $wg->save();
+
+            $account = $wg->account;
+            if ($account && WireGuardUsers::where("user_id", $account->id)->count() === 1) {
+                $account->forceFill(["wg_server_id" => $server->id])->save();
+            }
+        });
+
+        return OperationResult::ok(
+            "رکورد دیتابیس به سرور {$server->name} منتقل شد؛ Peer روی همان سرور باقی ماند.",
+            ["server_id" => $server->id, "ip" => $ip, "peer_disabled" => $peer?->disabled],
+        );
     }
 
     private function syncMetadata(PeerOperator $operator, Nas $server, ReconciliationIssue $issue, ?ServerPeer $peer, array $queues): OperationResult

@@ -99,13 +99,9 @@ class PresenceDetector implements Detector
         }
 
         foreach ($pairing["unmatched_server"] as $peer) {
+            // IP ranges are repeated on every server; only Public Key is a global identity.
             $globalOwners = $peer->publicKey ? ($context->globalByKey[$peer->publicKey] ?? []) : [];
-            $ipOwners = $peer->primaryIp() ? ($context->globalByIp[$peer->primaryIp()] ?? []) : [];
-
             $otherServerOwner = collect($globalOwners)->first(fn ($db) => (int) $db->serverId !== (int) $context->server->id);
-            if (! $otherServerOwner && $ipOwners) {
-                $otherServerOwner = collect($ipOwners)->first(fn ($db) => (int) $db->serverId !== (int) $context->server->id);
-            }
 
             if ($otherServerOwner) {
                 $issues[] = new DetectedIssue(
