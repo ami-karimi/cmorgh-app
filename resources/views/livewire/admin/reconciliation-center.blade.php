@@ -190,7 +190,7 @@
             <div class="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-[11px] text-amber-200 leading-6">پیش از اجرا وضعیت سرور مجدداً خوانده می‌شود؛ اگر تغییر کرده باشد عملیات متوقف می‌شود. این اقدام در Audit Log ثبت خواهد شد.</div>
             <label class="mt-4 flex items-start gap-2 text-xs text-zinc-300"><input type="checkbox" wire:model="confirmChecked" class="mt-0.5 rounded border-zinc-700 bg-zinc-950 text-brand-600"> اجرای این عملیات را بررسی کردم و تأیید می‌کنم.</label>
             @if($confirmError)<div class="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">{{ $confirmError }}</div>@endif
-            <div class="mt-5 flex items-center gap-2 justify-end"><button type="button" wire:click="cancelConfirm" class="ui-button ui-button-secondary">لغو</button><button type="button" wire:click="confirmAction" wire:loading.attr="disabled" wire:target="confirmAction" class="ui-button bg-rose-600 hover:bg-rose-500"><span wire:loading.remove wire:target="confirmAction">تأیید و اجرا</span><span wire:loading wire:target="confirmAction">در حال اجرا...</span></button></div>
+            <div class="mt-5 flex items-center gap-2 justify-end"><button type="button" wire:click="cancelConfirm" class="ui-button ui-button-secondary">لغو</button><button type="button" wire:click="executeConfirmedAction" wire:loading.attr="disabled" wire:target="executeConfirmedAction" class="ui-button bg-rose-600 hover:bg-rose-500"><span wire:loading.remove wire:target="executeConfirmedAction">تأیید و اجرا</span><span wire:loading wire:target="executeConfirmedAction">در حال اجرا...</span></button></div>
         </div></div>
     @endif
 </div>

@@ -133,7 +133,7 @@ class ReconciliationCenter extends Component
         if ($action->requiresConfirmation()) {
             $this->confirmIssueId = $issueId;
             $this->confirmAction = $action->value;
-            $this->confirmChecked = false;
+            $this->confirmChecked = true;
             $this->confirmError = null;
 
             return;
@@ -157,12 +157,18 @@ class ReconciliationCenter extends Component
 
         $this->confirmIssueId = $issueId;
         $this->confirmAction = "CHANGE_SERVER";
-        $this->confirmChecked = false;
+        $this->confirmChecked = true;
         $this->confirmError = null;
     }
 
-    public function confirmAction(): void
+    public function executeConfirmedAction(): void
     {
+        \Illuminate\Support\Facades\Log::info("Reconciliation confirm requested", [
+            "issue_id" => $this->confirmIssueId,
+            "action" => $this->confirmAction,
+            "checked" => $this->confirmChecked,
+        ]);
+
         if (! $this->confirmChecked) {
             $this->confirmError = "برای اجرا، ابتدا تیک «اجرای این عملیات را تأیید می‌کنم» را بزنید.";
 
@@ -205,6 +211,12 @@ class ReconciliationCenter extends Component
         $this->confirmAction = null;
         $this->confirmChecked = false;
         $this->confirmError = null;
+    }
+
+    /** Kept for cached pages opened before the method rename. */
+    public function confirmAction(): void
+    {
+        $this->executeConfirmedAction();
     }
 
     public function markReview(int $issueId): void

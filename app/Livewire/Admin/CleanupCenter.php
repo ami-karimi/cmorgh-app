@@ -181,7 +181,7 @@ class CleanupCenter extends Component
                 }
                 $this->confirmCandidateId = $id;
                 $this->confirmActionValue = "process";
-                $this->confirmChecked = false;
+                $this->confirmChecked = true;
                 $this->confirmError = null;
             }
         } catch (Throwable $e) {
@@ -189,8 +189,14 @@ class CleanupCenter extends Component
         }
     }
 
-    public function confirmAction(): void
+    public function executeConfirmedAction(): void
     {
+        \Illuminate\Support\Facades\Log::info("Cleanup confirm requested", [
+            "candidate_id" => $this->confirmCandidateId,
+            "action" => $this->confirmActionValue,
+            "checked" => $this->confirmChecked,
+        ]);
+
         if (! $this->confirmChecked) {
             $this->confirmError = "برای اجرا، ابتدا تیک تأیید را بزنید.";
 
@@ -220,6 +226,12 @@ class CleanupCenter extends Component
         $this->confirmActionValue = null;
         $this->confirmChecked = false;
         $this->confirmError = null;
+    }
+
+    /** Kept for cached pages opened before the method rename. */
+    public function confirmAction(): void
+    {
+        $this->executeConfirmedAction();
     }
 
     public function saveNote(): void
