@@ -29,7 +29,7 @@ class SupportCenter extends Component
     }
     public function reply(): void
     {
-        $this->validate(['message'=>'required|string|max:20000']);$ticket=SupportTicket::visibleTo(auth()->user())->findOrFail($this->selectedTicket);abort_if($ticket->status==='closed',403);$ticket->messages()->create(['user_id'=>auth()->id(),'message'=>$this->message]);$ticket->update(['status'=>'new','last_reply_at'=>now()]);$this->message='';
+        $this->validate(['message'=>'required|string|max:20000']);$ticket=SupportTicket::visibleTo(auth()->user())->findOrFail($this->selectedTicket);abort_if($ticket->status==='closed',403);$message=$ticket->messages()->create(['user_id'=>auth()->id(),'message'=>$this->message]);$ticket->update(['status'=>'new','last_reply_at'=>now()]);event(new \App\Events\TicketReplied($message));$this->message='';
     }
     public function render(){
         $categories=SupportCategory::where('is_active',true)->withCount(['faqs'=>fn($q)=>$q->where('is_published',true)])->orderBy('sort_order')->orderBy('name')->get();

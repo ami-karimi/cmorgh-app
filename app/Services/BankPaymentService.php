@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\BankPaymentNeedsReview;
 use App\Models\AuditLog;
 use App\Models\BankMessage;
 use App\Models\Financial;
@@ -152,12 +153,17 @@ class BankPaymentService
             ->where('status', 'pending')->whereNull('matched_bank_message_id')->get()
             ->filter(fn ($request) => $this->withinPaymentWindow($request, $message));
         if ($candidates->count() !== 1) {
+            $reason = $candidates->count() > 1
+                ? 'چند درخواست با مبلغ و زمان یکسان یافت شد؛ بررسی دستی لازم است.'
+                : 'درخواست سازگار با مبلغ و زمان تراکنش یافت نشد.';
+
             BankMessage::whereKey($message->id)->whereDoesntHave('matchedRequest')->update([
                 'processed' => true, 'processed_at' => now(),
-                'processing_error' => $candidates->count() > 1
-                    ? 'چند درخواست با مبلغ و زمان یکسان یافت شد؛ بررسی دستی لازم است.'
-                    : 'درخواست سازگار با مبلغ و زمان تراکنش یافت نشد.',
+                'processing_error' => $reason,
             ]);
+
+            event(new BankPaymentNeedsReview($message, $reason));
+
             return false;
         }
         try {
@@ -167,6 +173,7 @@ class BankPaymentService
             // A concurrent successful worker must not have its success overwritten.
             if (!$message->matchedRequest()->exists()) {
                 BankMessage::whereKey($message->id)->whereDoesntHave('matchedRequest')->update(['processed' => true, 'processed_at' => now(), 'processing_error' => $e->getMessage()]);
+                event(new BankPaymentNeedsReview($message, $e->getMessage()));
             }
             report($e);
             return false;
