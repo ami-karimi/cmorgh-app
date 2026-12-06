@@ -84,3 +84,22 @@ Schedule::job(new CleanupOldBackupsJob)
 
 
 Schedule::command('vpn:disable-expired')->dailyAt('00:00')->onOneServer();
+
+// Reconciliation Center: detect daily, scan cleanup candidates, never auto-delete.
+Schedule::command("reconciliation:run")
+    ->dailyAt("02:30")
+    ->when(fn () => (bool) config("reconciliation.enabled", true))
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->appendOutputTo(storage_path("logs/reconciliation.log"));
+
+Schedule::command("cleanup:scan")
+    ->dailyAt("03:15")
+    ->when(fn () => (bool) config("reconciliation.enabled", true) && (bool) config("reconciliation.cleanup.enabled", true))
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->appendOutputTo(storage_path("logs/cleanup_scan.log"));
+
+Schedule::call(function () {
+    app(\App\Services\Reconciliation\ReconciliationRunService::class)->markStaleRuns();
+})->hourly()->name("reconciliation-stale-runs");

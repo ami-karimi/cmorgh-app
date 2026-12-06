@@ -83,7 +83,7 @@ final class MobileNavigation
             self::sheetItem('more', 'بیشتر', 'grid', 'admin-more', [
                 'admin.store.*', 'admin.financial', 'admin.payment.*', 'admin.manage_charges',
                 'admin.managers.*', 'admin.users.*', 'admin.nas.*', 'admin.groups.*',
-                'admin.charge.*', 'admin.system.*', 'admin.dns.*', 'admin.downloads',
+                'admin.charge.*', 'admin.system.*', 'admin.reconciliation.*', 'admin.cleanup.*', 'admin.dns.*', 'admin.downloads',
                 'admin.tutorial', 'admin.backups', 'admin.backups.*', 'admin.announcements',
                 'admin.promotions', 'admin.settings', 'admin.notifications.*',
             ], 'attention'),
@@ -121,6 +121,9 @@ final class MobileNavigation
                         ['label' => 'پلن‌ها و گروه‌ها', 'icon' => 'layers', 'url' => route('admin.groups.list'), 'match' => ['admin.groups.*']],
                         ['label' => 'تعرفه‌های شارژ', 'icon' => 'card', 'url' => route('admin.charge.list'), 'match' => ['admin.charge.*']],
                         ['label' => 'وضعیت سرورها', 'icon' => 'activity', 'url' => route('admin.system.monitor'), 'match' => ['admin.system.monitor']],
+                        ['label' => 'مرکز مغایرت‌ها', 'icon' => 'shield', 'url' => route('admin.reconciliation.index'), 'match' => ['admin.reconciliation.*']],
+                        ['label' => 'پاکسازی سرویس‌ها', 'icon' => 'refresh', 'url' => route('admin.cleanup.index'), 'match' => ['admin.cleanup.*']],
+                        ['label' => 'تنظیمات مغایرت‌ها', 'icon' => 'sliders', 'url' => route('admin.reconciliation.settings'), 'match' => ['admin.reconciliation.settings']],
                         ['label' => 'زیرساخت DNS', 'icon' => 'globe', 'url' => route('admin.dns.infrastructure'), 'match' => ['admin.dns.*']],
                         ['label' => 'پشتیبان‌گیری', 'icon' => 'download', 'url' => route('admin.backups'), 'match' => ['admin.backups', 'admin.backups.*']],
                         ['label' => 'تنظیمات سایت', 'icon' => 'settings', 'url' => route('admin.settings'), 'match' => ['admin.settings']],

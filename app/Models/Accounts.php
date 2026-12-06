@@ -9,6 +9,12 @@ class Accounts extends Model
     protected $table = 'accounts';
     protected $guarded = [];
 
+    protected $casts = [
+        "disabled_at" => "datetime",
+        "quota_exhausted_at" => "datetime",
+        "archived_at" => "datetime",
+    ];
+
 
     public function group()
     {

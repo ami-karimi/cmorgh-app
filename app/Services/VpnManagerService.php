@@ -463,7 +463,8 @@ class VpnManagerService
                     // 🔴 در اینجا باید متد حذف کلاینت خودتان را صدا بزنید
                     // فرض کردیم متدی به نام removeClient دارید که نام فایل/Queue یا پابلیک‌کی را می‌گیرد
                     if (method_exists($oldWgService, 'removeClient')) {
-                        $oldWgService->removeClient($wgUser->profile_name);
+                        // removeClient targets a WireGuard public key, not the config profile name.
+                        $oldWgService->removeClient((string) $wgUser->public_key);
                     }
                 } catch (\Exception $e) {
                     Log::error("خطا در حذف پیر وایرگارد از سرور قدیم: " . $e->getMessage());

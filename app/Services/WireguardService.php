@@ -18,6 +18,7 @@ class WireguardService
     {
         $this->server = $server;
         $this->api = new MikrotikApiService($server);
+        $this->api->setTimeout((int) config("reconciliation.probe.timeout_seconds", 8));
     }
 
     /**
@@ -543,5 +544,161 @@ CONF;
         file_put_contents($confPath, $config);
         // Never build a shell string from user-controlled values.
         @exec('qrencode -t png -o ' . escapeshellarg($pngPath) . ' -r ' . escapeshellarg($confPath) . ' 2>/dev/null');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Reconciliation primitives: read carefully, mutate with verification. */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Read-only snapshot used by the reconciliation engine. A failed probe is
+     * never reported as an empty server.
+     *
+     * @return array{ok: bool, peers: array, queues: array, error?: string, queue_error?: ?string, duration_ms: int}
+     */
+    public function probeInventory(): array
+    {
+        $started = microtime(true);
+        $elapsed = fn () => (int) round((microtime(true) - $started) * 1000);
+
+        if (! $this->connect()) {
+            return [
+                "ok" => false,
+                "peers" => [],
+                "queues" => [],
+                "error" => "امکان برقراری ارتباط با سرور میکروتیک وجود ندارد.",
+                "duration_ms" => $elapsed(),
+            ];
+        }
+
+        $peers = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers");
+        if (! ($peers["ok"] ?? false)) {
+            return [
+                "ok" => false,
+                "peers" => [],
+                "queues" => [],
+                "error" => "دریافت Peerهای WireGuard ناموفق بود: " . ($peers["error"] ?? "پاسخ نامعتبر"),
+                "duration_ms" => $elapsed(),
+            ];
+        }
+
+        $managed = (string) config("reconciliation.wireguard.interface", "ROS_WG_USERS");
+        $peerRows = array_values(array_filter($peers["data"] ?? [], function ($peer) use ($managed) {
+            $interface = (string) ($peer["interface"] ?? "");
+            return $interface === "" || $interface === $managed;
+        }));
+
+        $queues = $this->api->bs_mkt_rest_api_get("/queue/simple");
+        $queueRows = ($queues["ok"] ?? false) ? ($queues["data"] ?? []) : [];
+        $queueError = ($queues["ok"] ?? false) ? null : (string) ($queues["error"] ?? "دریافت Queueها ناموفق بود.");
+
+        return [
+            "ok" => true,
+            "peers" => $peerRows,
+            "queues" => $queueRows,
+            "queue_error" => $queueError,
+            "duration_ms" => $elapsed(),
+        ];
+    }
+
+    /**
+     * Delete a peer by RouterOS .id after re-reading and matching its key.
+     * Returns success when the peer is already absent (idempotent).
+     */
+    public function deletePeerVerified(string $peerId, ?string $expectedPublicKey = null): array
+    {
+        if (! $this->connect()) {
+            return ["status" => false, "message" => "سرور میکروتیک در دسترس نیست. حذف Peer انجام نشد."];
+        }
+
+        $peers = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers");
+        if (! ($peers["ok"] ?? false)) {
+            return ["status" => false, "message" => "وضعیت فعلی Peerها قابل خواندن نیست: " . ($peers["error"] ?? "نامشخص")];
+        }
+
+        $peer = collect($peers["data"] ?? [])->first(fn ($row) => (string) ($row[".id"] ?? "") === $peerId);
+        if (! $peer) {
+            return ["status" => true, "message" => "Peer از قبل روی سرور وجود ندارد.", "deleted" => false];
+        }
+
+        $currentKey = (string) ($peer["public-key"] ?? "");
+        if ($expectedPublicKey !== null && $expectedPublicKey !== "" && ! hash_equals($expectedPublicKey, $currentKey)) {
+            return ["status" => false, "message" => "Public Key روی سرور تغییر کرده است؛ برای جلوگیری از حذف اشتباه عملیات متوقف شد."];
+        }
+
+        $allowedAddress = trim((string) ($peer["allowed-address"] ?? ""));
+        $primaryIp = trim(explode("/", explode(",", $allowedAddress)[0] ?? "")[0] ?? "");
+
+        $deleted = $this->api->bs_mkt_rest_api_del("/interface/wireguard/peers/{$peerId}");
+        if (! ($deleted["ok"] ?? false)) {
+            return ["status" => false, "message" => "حذف Peer ناموفق بود: " . ($deleted["error"] ?? "نامشخص")];
+        }
+
+        // Remove the matching simple queues so accounting does not keep an orphan.
+        $queues = $this->api->bs_mkt_rest_api_get("/queue/simple");
+        if ($queues["ok"] ?? false) {
+            foreach ($queues["data"] ?? [] as $queue) {
+                $target = trim((string) ($queue["target"] ?? ""));
+                if ($target === "") {
+                    continue;
+                }
+                $queueIp = trim(explode("/", $target)[0] ?? "");
+                if ($allowedAddress !== "" && ($target === $allowedAddress || ($primaryIp !== "" && $queueIp === $primaryIp))) {
+                    $this->api->bs_mkt_rest_api_del("/queue/simple/{$queue[".id"]}");
+                }
+            }
+        }
+
+        $verify = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers");
+        $stillThere = ($verify["ok"] ?? false) && collect($verify["data"] ?? [])->contains(fn ($row) => (string) ($row[".id"] ?? "") === $peerId);
+        if ($stillThere) {
+            return ["status" => false, "message" => "حذف Peer توسط سرور تأیید نشد."];
+        }
+
+        return ["status" => true, "message" => "Peer از سرور حذف و حذف آن تأیید شد.", "deleted" => true];
+    }
+
+    /** Enable/disable a peer by .id after verifying its key, then re-read it. */
+    public function setPeerEnabledVerified(string $peerId, bool $enabled, ?string $expectedPublicKey = null): array
+    {
+        if (! $this->connect()) {
+            return ["status" => false, "message" => "سرور میکروتیک در دسترس نیست."];
+        }
+
+        $peers = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers");
+        if (! ($peers["ok"] ?? false)) {
+            return ["status" => false, "message" => "وضعیت فعلی Peerها قابل خواندن نیست."];
+        }
+
+        $peer = collect($peers["data"] ?? [])->first(fn ($row) => (string) ($row[".id"] ?? "") === $peerId);
+        if (! $peer) {
+            return ["status" => false, "message" => "Peer روی سرور پیدا نشد؛ وضعیت تغییر کرده است."];
+        }
+
+        $currentKey = (string) ($peer["public-key"] ?? "");
+        if ($expectedPublicKey !== null && $expectedPublicKey !== "" && ! hash_equals($expectedPublicKey, $currentKey)) {
+            return ["status" => false, "message" => "Public Key روی سرور تغییر کرده است؛ عملیات متوقف شد."];
+        }
+
+        $currentlyDisabled = in_array(strtolower((string) ($peer["disabled"] ?? "false")), ["1", "true", "yes"], true);
+        if ($currentlyDisabled === ! $enabled) {
+            return ["status" => true, "message" => "وضعیت Peer از قبل مطابق درخواست بود.", "changed" => false];
+        }
+
+        $response = $this->api->bs_mkt_rest_api_upd("/interface/wireguard/peers/{$peerId}", [
+            "disabled" => $enabled ? "no" : "yes",
+        ]);
+
+        $verify = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers");
+        $fresh = ($verify["ok"] ?? false)
+            ? collect($verify["data"] ?? [])->first(fn ($row) => (string) ($row[".id"] ?? "") === $peerId)
+            : null;
+        $freshDisabled = $fresh ? in_array(strtolower((string) ($fresh["disabled"] ?? "false")), ["1", "true", "yes"], true) : null;
+
+        if ($freshDisabled !== ! $enabled) {
+            return ["status" => false, "message" => "تغییر وضعیت Peer تأیید نشد: " . ($response["error"] ?? "پاسخ نامعتبر")];
+        }
+
+        return ["status" => true, "message" => "وضعیت Peer تغییر کرد و تأیید شد.", "changed" => true];
     }
 }

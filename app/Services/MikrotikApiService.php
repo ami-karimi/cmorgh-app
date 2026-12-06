@@ -16,6 +16,14 @@ class MikrotikApiService
     private $min_ver = 7.12;
     public $connected = false;
 
+    /** Allow callers (for example reconciliation probes) to bound the HTTP timeout. */
+    public function setTimeout(int $seconds): self
+    {
+        $this->timeout = max(1, $seconds);
+
+        return $this;
+    }
+
     /**
      * @param object|array $mkt اطلاعات ورود سرور
      */

@@ -131,6 +131,13 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
     Route::get('/payment-methods', \App\Livewire\Admin\AdminPaymentMethods::class)->name('payment.methods');
     Route::get('/system-monitor', \App\Livewire\Admin\SystemMonitor::class)->name('system.monitor');
     Route::get('/system-check', \App\Livewire\Admin\SystemCheck::class)->name('system.check');
+
+    // System Reconciliation & Cleanup Center
+    Route::get('/reconciliation', \App\Livewire\Admin\ReconciliationCenter::class)->name('reconciliation.index');
+    Route::get('/cleanup', \App\Livewire\Admin\CleanupCenter::class)->name('cleanup.index');
+    Route::get('/reconciliation/export', [\App\Http\Controllers\Admin\ReconciliationExportController::class, 'issues'])->name('reconciliation.export');
+    Route::get('/cleanup/export', [\App\Http\Controllers\Admin\ReconciliationExportController::class, 'cleanup'])->name('cleanup.export');
+    Route::get('/reconciliation/settings', \App\Livewire\Admin\ReconciliationSettingsPage::class)->name('reconciliation.settings');
     Route::get('/dns-infrastructure', \App\Livewire\Admin\DnsInfrastructure::class)->name('dns.infrastructure');
     Route::get('/charge/list',\App\Livewire\Admin\ChargeManager::class)->name('charge.list');
     Route::get('/nas/list',\App\Livewire\Admin\ServerManager::class)->name('nas.list');

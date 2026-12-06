@@ -49,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
         if (file_exists(app_path('Helper/Helper.php'))) {
             require_once app_path('Helper/Helper.php');
         }
+
+        $this->app->singleton(\App\Services\Reconciliation\ReconciliationSettings::class);
     }
 
     /**
@@ -68,6 +70,7 @@ class AppServiceProvider extends ServiceProvider
         Financial::observe(FinancialObserver::class);
         StoreOrder::observe(StoreOrderObserver::class);
         Accounts::observe(AccountObserver::class);
+        Accounts::observe(\App\Observers\ServiceLifecycleObserver::class);
         SupportTicket::observe(SupportTicketObserver::class);
         \App\Models\TopupRequest::observe(TopupRequestObserver::class);
         \App\Models\Backup::observe(BackupObserver::class);
@@ -193,6 +196,15 @@ class AppServiceProvider extends ServiceProvider
                 : 0;
 
             $view->with('pendingOrdersCount', $pendingOrdersCount);
+        });
+
+        // Admin-panel values override the matching .env values at runtime.
+        $this->app->booted(function () {
+            try {
+                $this->app->make(\App\Services\Reconciliation\ReconciliationSettings::class)->applyToConfig();
+            } catch (\Throwable) {
+                // A database outage must not break the whole admin panel.
+            }
         });
 
     }
