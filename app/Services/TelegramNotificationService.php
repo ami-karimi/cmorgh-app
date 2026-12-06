@@ -418,6 +418,51 @@ class TelegramNotificationService
     }
 
     /**
+     * Queue the test message instead of sending it immediately. This is the
+     * only safe way to verify that a production queue worker is running.
+     *
+     * @return array{ok: bool, queued: int, error?: string}
+     */
+    public function queueTestMessage(?int $recipientId = null): array
+    {
+        $token = $this->token();
+
+        if (! $token) {
+            return ['ok' => false, 'queued' => 0, 'error' => 'توکن ربات تنظیم نشده است.'];
+        }
+
+        $recipients = $recipientId
+            ? TelegramRecipient::query()->active()->whereKey($recipientId)->get()
+            : $this->activeRecipients();
+
+        if ($recipients->isEmpty()) {
+            return ['ok' => false, 'queued' => 0, 'error' => 'هیچ گیرنده فعالی ثبت نشده است.'];
+        }
+
+        $queued = 0;
+        $message = $this->testMessageText();
+
+        foreach ($recipients as $recipient) {
+            $log = TelegramNotificationLog::create([
+                'event' => 'system.test',
+                'dedupe_key' => 'test:'.Str::uuid(),
+                'chat_id' => (string) $recipient->chat_id,
+                'recipient_id' => $recipient->id,
+                'status' => 'pending',
+                'attempts' => 0,
+                'parse_mode' => 'HTML',
+                'message' => $message,
+            ]);
+
+            SendTelegramNotificationJob::dispatch($log->id)
+                ->onQueue((string) config('telegram-notifications.queue', 'default'));
+            $queued++;
+        }
+
+        return ['ok' => true, 'queued' => $queued];
+    }
+
+    /**
      * Send the test message to an arbitrary Chat ID (useful from the CLI
      * before the Chat ID has been saved as a recipient).
      *

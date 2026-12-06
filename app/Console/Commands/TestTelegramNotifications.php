@@ -9,7 +9,8 @@ class TestTelegramNotifications extends Command
 {
     protected $signature = 'telegram:test
                             {--chat= : ارسال پیام تست به این Chat ID}
-                            {--send : ارسال پیام تست به همه گیرندگان فعال}';
+                            {--send : ارسال پیام تست به همه گیرندگان فعال}
+                            {--queue : قرار دادن پیام تست در صف (برای بررسی Worker)}';
 
     protected $description = 'بررسی اتصال ربات اعلان‌های تلگرام و ارسال پیام تست';
 
@@ -50,6 +51,18 @@ class TestTelegramNotifications extends Command
             }
 
             $this->info('پیام تست برای '.$result['sent'].' گیرنده ارسال شد.');
+        }
+
+        if ($this->option('queue')) {
+            $result = $telegram->queueTestMessage();
+
+            if (! $result['ok']) {
+                $this->error('قرار دادن پیام تست در صف ناموفق بود: '.($result['error'] ?? 'خطای نامشخص'));
+
+                return self::FAILURE;
+            }
+
+            $this->info('پیام تست برای '.$result['queued'].' گیرنده در صف قرار گرفت. Worker را بررسی کنید.');
         }
 
         return self::SUCCESS;

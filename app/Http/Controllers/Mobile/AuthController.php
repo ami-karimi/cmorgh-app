@@ -17,7 +17,7 @@ class AuthController extends Controller
 {
     public $ANDROID_AVAILABLE_VERSIONS =["0.1","1.0"];
 
-    public $panel_link = 'https://www.arta20.top/t/';
+    public $panel_link = 'https://arta20.top/t/';
 
     public function formatBytes( $size, $format = 2,  $precision = 2)
     {

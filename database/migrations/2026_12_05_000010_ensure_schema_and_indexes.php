@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -30,9 +31,23 @@ return new class extends Migration
                 return;
             }
             $name = $name ?: $table . '_' . implode('_', $columns) . ($unique ? '_unique' : '_index');
-            Schema::table($table, function (Blueprint $t) use ($columns, $name, $unique) {
-                $unique ? $t->unique($columns, $name) : $t->index($columns, $name);
-            });
+
+            // Another index may already use this name on a different column
+            // set; MySQL rejects duplicate index names.
+            foreach (Schema::getIndexes($table) as $index) {
+                if (($index['name'] ?? '') === $name) {
+                    $name .= '_alt';
+                    break;
+                }
+            }
+
+            try {
+                Schema::table($table, function (Blueprint $t) use ($columns, $name, $unique) {
+                    $unique ? $t->unique($columns, $name) : $t->index($columns, $name);
+                });
+            } catch (\Throwable $e) {
+                Log::warning("Schema maintenance: could not add index {$name} on {$table}: " . $e->getMessage());
+            }
         };
 
         if (Schema::hasTable('users')) {

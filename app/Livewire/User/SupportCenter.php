@@ -36,6 +36,6 @@ class SupportCenter extends Component
         $faqs=SupportFaq::published()->with('category')->when($this->categoryId,fn($q)=>$q->where('category_id',$this->categoryId))->when($this->search,fn($q)=>$q->where(fn($x)=>$x->where('question','like','%'.$this->search.'%')->orWhere('answer','like','%'.$this->search.'%')))->orderBy('sort_order')->latest('id')->limit($this->search||$this->categoryId?30:8)->get();
         $accounts=$this->step===2?Accounts::with('group')->where(fn($q)=>$q->where('creator',auth()->id())->orWhereHas('users',fn($u)=>$u->whereKey(auth()->id())))->latest()->get():collect();
         $tickets=SupportTicket::visibleTo(auth()->user())->with('category')->latest()->limit(8)->get();$selected=$this->selectedTicket?SupportTicket::visibleTo(auth()->user())->with('messages.user','category','account')->find($this->selectedTicket):null;
-        $layout=in_array(auth()->user()->role,['agent','sub_agent'],true)?'layouts.agent':'layouts.customer';return view('livewire.user.support-center',compact('accounts','categories','faqs','tickets','selected'))->layout($layout)->title('مرکز پشتیبانی');
+        $role=auth()->user()->role;$layout=in_array($role,['admin','manager'],true)?'layouts.admin':(in_array($role,['agent','sub_agent'],true)?'layouts.agent':'layouts.customer');return view('livewire.user.support-center',compact('accounts','categories','faqs','tickets','selected'))->layout($layout)->title('مرکز پشتیبانی');
     }
 }

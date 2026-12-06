@@ -65,6 +65,15 @@ return new class extends Migration
 
         $name = $name ?: $table . '_' . implode('_', $columns) . ($unique ? '_unique' : '_index');
 
+        // Avoid "Duplicate key name" when the same index name already exists
+        // on different columns in the target installation.
+        foreach (Schema::getIndexes($table) as $index) {
+            if (($index['name'] ?? '') === $name) {
+                $name .= '_alt';
+                break;
+            }
+        }
+
         try {
             Schema::table($table, function (Blueprint $blueprint) use ($columns, $unique, $name) {
                 $unique ? $blueprint->unique($columns, $name) : $blueprint->index($columns, $name);

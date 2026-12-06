@@ -30,7 +30,10 @@ class TelegramPanelLoginService
                 ->orWhere('used_at', '<', now()->subDay());
         })->delete();
 
-        return route('telegram.panel.login', ['token' => $plainToken]);
+        $path = route('telegram.panel.login', ['token' => $plainToken], false);
+        $base = rtrim((string) (config('telegram.panel_url') ?: config('app.url')), '/');
+
+        return $base.$path;
     }
 
     public function consume(string $plainToken): ?User
@@ -56,6 +59,7 @@ class TelegramPanelLoginService
 
             if (! $user) {
                 $token->delete();
+
                 return null;
             }
 

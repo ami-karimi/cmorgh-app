@@ -200,6 +200,14 @@
                         </div>
                     </div>
 
+                    @if ($stats['pending'] > 0)
+                        <div class="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-[11px] leading-6 text-amber-300">
+                            <strong class="block text-amber-200">پردازش صف متوقف است</strong>
+                            {{ number_format($stats['pending']) }} اعلان در صف منتظر Worker است. روی سرور دستور زیر را اجرا کنید:
+                            <code dir="ltr" class="mt-2 block rounded-lg bg-zinc-950/60 px-3 py-2 text-[10px] text-zinc-300">php artisan queue:work --queue=default --tries=5 --timeout=60</code>
+                        </div>
+                    @endif
+
                     @php
                         $errorText = $settings?->last_test_error ?: $settings?->last_error;
                     @endphp

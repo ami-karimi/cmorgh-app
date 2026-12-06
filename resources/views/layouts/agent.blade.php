@@ -39,7 +39,7 @@
     </div>
 
     <!-- Sidebar -->
-    <aside class="fixed inset-y-0 right-0 z-50 w-[260px] bg-[#0e1829] border-l border-[#243247] flex flex-col shadow-2xl lg:shadow-none lg:static lg:z-40 transition-transform duration-300 ease-in-out transform"
+    <aside id="reseller-sidebar" class="fixed inset-y-0 right-0 z-50 w-[260px] bg-[#0e1829] border-l border-[#243247] flex flex-col shadow-2xl lg:shadow-none lg:static lg:z-40 transition-transform duration-300 ease-in-out transform"
            :class="sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'">
 
         <!-- Sidebar Header / Branding -->
@@ -129,9 +129,20 @@
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
         <!-- Top Header -->
-        <header class="h-[72px] bg-[#111c2e]/90 backdrop-blur-md border-b border-[#243247] flex items-center justify-between px-4 lg:px-8 shrink-0 z-30">
+        <header class="h-[72px] bg-[#111c2e]/90 backdrop-blur-md border-b border-[#243247] flex items-center justify-between gap-2 px-4 lg:px-8 shrink-0 z-30">
 
-            <div class="flex items-center gap-3 sm:gap-5 flex-1 justify-end">
+            <button type="button"
+                    @click="sidebarOpen = true"
+                    :aria-expanded="sidebarOpen"
+                    aria-controls="reseller-sidebar"
+                    aria-label="باز کردن منوی نمایندگی"
+                    class="lg:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#243247] bg-[#080f1d] text-zinc-400 transition hover:border-brand-500/40 hover:text-white">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+
+            <div class="flex items-center gap-3 sm:gap-5 flex-1 min-w-0 justify-end">
 
                 <!-- Global Search Component -->
                 <div class="w-full sm:w-auto max-w-xs">

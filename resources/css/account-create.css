@@ -54,6 +54,7 @@
     .acct-mobile-summary { display: block; }
 
     .acct-step {
+        scroll-margin-top: 92px;
         background: #111c2e;
         border: 1px solid #243247;
         border-radius: 18px;

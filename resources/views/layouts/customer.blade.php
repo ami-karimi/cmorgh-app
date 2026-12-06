@@ -45,7 +45,7 @@
                 aria-label="منوی اصلی"
                 :aria-expanded="mobileMenuOpen"
                 @click="mobileMenuOpen = !mobileMenuOpen"
-                class="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white md:hidden"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white md:hidden"
             >
                 <svg x-show="!mobileMenuOpen" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
