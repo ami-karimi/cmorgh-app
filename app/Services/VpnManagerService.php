@@ -116,7 +116,7 @@ class VpnManagerService
     }
 
 
-    private static function applyRechargeToServer(Accounts $account, Group $group)
+    public static function applyRechargeToServer(Accounts $account, Group $group)
     {
         match ($account->service_group) {
             'wireguard' => self::rechargeWireguard($account, $group),
@@ -128,107 +128,38 @@ class VpnManagerService
 
     public static function rechargeAccount(Accounts $account, Group $group, bool $payFromAgentWallet = false, ?int $executedByUserId = null, $payFromUserWallet = true, ?int $customerPriceOverride = null)
     {
+        $service = app(\App\Services\Renewal\RenewalService::class);
+
+        $actor = $executedByUserId ? User::find($executedByUserId) : auth()->user();
+        if (! $actor) {
+            $actor = User::find((int) $account->creator);
+        }
+        if (! $actor) {
+            return ['status' => false, 'message' => 'کاربر اجراکننده عملیات مشخص نشده است.'];
+        }
+
+        // Legacy entry points (old modals, Telegram) must never silently
+        // migrate a service. A protocol change is only allowed through the
+        // dedicated renewal page, after explicit confirmation.
+        if ($service->isMigration($account, $group)) {
+            return [
+                'status' => false,
+                'message' => 'نوع سرویس انتخاب‌شده با سرویس فعلی متفاوت است. برای تغییر نوع سرویس از صفحه «تمدید و مدیریت سرویس» و پس از تأیید نهایی استفاده کنید.',
+                'requires_confirmation' => true,
+            ];
+        }
+
         try {
-            DB::beginTransaction();
+            return $service->execute($account, $group, $actor, [
+                'pay_from_agent_wallet' => (bool) $payFromAgentWallet,
+                'pay_from_user_wallet' => (bool) $payFromUserWallet,
+                'customer_price_override' => $customerPriceOverride,
+                'source' => 'legacy',
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Legacy recharge failed for account ' . $account->id . ': ' . $e->getMessage());
 
-            $executorId = $executedByUserId ?? auth()->id();
-
-            if ($payFromAgentWallet && $account->creator > 0) {
-                $paymentResult = self::processCascadePayment($account, $group, $executorId, $payFromUserWallet, $customerPriceOverride);
-                if (!$paymentResult['status']) {
-                    DB::rollBack();
-                    return $paymentResult;
-                }
-            }
-
-            // -------------------------------------------------------------
-            // محاسبه دقیق اعتبار باقی‌مانده (بر اساس دقیقه، نه روز کامل)
-            // -------------------------------------------------------------
-            $remainingMinutes = 0;
-            if ($account->expire_date && Carbon::parse($account->expire_date)->isFuture()) {
-                $remainingMinutes = (int) floor(now()->diffInMinutes(Carbon::parse($account->expire_date)));
-            }
-
-            // rollover حداکثر ۳ روز = ۴۳۲۰ دقیقه
-            $rolloverMinutes = min(3 * 24 * 60, $remainingMinutes);
-            $rolloverDays = (int) floor($rolloverMinutes / (24 * 60));
-
-            $expType = $group->expire_type ?? 'days';
-            $expVal  = (int) ($group->expire_value ?? 30);
-
-            // -------------------------------------------------------------
-            // محاسبه دقیقه پایه بر اساس نوع پلن
-            // -------------------------------------------------------------
-            $baseMinutes = match ($expType) {
-                'minutes' => $expVal,
-                'hours'   => $expVal * 60,
-                'days'    => $expVal * 24 * 60,
-                'months'   => $expVal * 30 * 24 * 60,
-                'month'   => $expVal * 30 * 24 * 60,
-                'year'    => $expVal * 365 * 24 * 60,
-                default   => 0,
-            };
-
-            // مجموع دقیقه = پایه + rollover
-            $totalMinutes = $baseMinutes + $rolloverMinutes;
-
-            // -------------------------------------------------------------
-            // تاریخ انقضا هم باید با totalMinutes هماهنگ باشد
-            // -------------------------------------------------------------
-            $expireDate = null;
-            if (!$group->first_login) {
-                $expireDate = now()->addMinutes($totalMinutes);
-            }
-
-            // -------------------------------------------------------------
-            // به‌روزرسانی اکانت
-            // -------------------------------------------------------------
-            $account->group_id       = $group->id;
-            $account->upload_usage   = 0;
-            $account->download_usage = 0;
-            $account->usage          = 0;
-            $account->max_usage      = ($group->group_volume > 0)
-                ? ($group->group_volume * 1024 * 1024 * 1024)
-                : 0;
-
-            $account->exp_val_minute = $totalMinutes;
-
-            if (isset($group->expire_type)) {
-                $account->expire_type  = $group->expire_type;
-                $account->expire_value = $group->expire_value;
-            }
-
-            // اگر first_login == 0 تاریخ ست می‌شود (شامل rollover)، در غیر این صورت null
-            $account->expire_date = $expireDate;
-
-            $account->first_login = null;
-            $account->expire_set = (int) ($group->first_login ? 0 : 1);
-            $account->expired = 0;
-            $account->multi_login = $group->multi_login;
-            $account->is_enabled  = 1;
-            $account->limited     = 0;
-            $account->save();
-
-            self::applyRechargeToServer($account, $group);
-            self::toggleAccount($account, true);
-
-            DB::commit();
-
-            // -------------------------------------------------------------
-            // ثبت لاگ سیستم
-            // -------------------------------------------------------------
-            $logMsg = "اکانت با بسته {$group->name} تمدید/ایجاد شد.";
-            if ($rolloverMinutes > 0) {
-                $logMsg .= " ({$rolloverDays} روز اعتبار قبلی منتقل شد).";
-            }
-            ActivityLogger::log($account->id, $logMsg, 1, 1);
-
-            return ['status' => true, 'message' => $logMsg];
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error("خطا در تمدید/ایجاد اکانت {$account->username}: " . $e->getMessage());
-            return ['status' => false, 'message' => 'خطای سیستمی: ' . $e->getMessage()];
+            return ['status' => false, 'message' => $e->getMessage() ?: 'خطای سیستمی در تمدید سرویس.'];
         }
     }
 

@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Nas;
 use App\Models\ServiceLifecycleEvent;
 use App\Models\User;
+use App\Models\WireGuardKeyHistory;
 use App\Models\WireGuardUsers;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -142,6 +143,27 @@ class WireGuardServerMigrationService
                     $fresh = WireGuardUsers::lockForUpdate()->find($wg->id);
                     if (! $fresh || (int) $fresh->server_id !== (int) $source->id) {
                         throw new RuntimeException("وضعیت کانفیگ تغییر کرده است؛ انتقال انجام نشد.");
+                    }
+
+                    if ($fresh->public_key) {
+                        WireGuardKeyHistory::create([
+                            "account_id" => $fresh->user_id,
+                            "wireguard_user_id" => $fresh->id,
+                            "server_id" => $fresh->server_id,
+                            "public_key" => $fresh->public_key,
+                            "profile_name" => $fresh->profile_name,
+                            "user_ip" => $fresh->user_ip,
+                            "replaced_by_public_key" => $newKey,
+                            "replaced_by_server_id" => $target->id,
+                            "replaced_at" => now(),
+                            "source" => "server_migration",
+                            "metadata" => [
+                                "old_profile" => $fresh->profile_name,
+                                "new_profile" => $newProfile,
+                                "from_server_id" => $source->id,
+                                "to_server_id" => $target->id,
+                            ],
+                        ]);
                     }
 
                     $fresh->server_id = $target->id;

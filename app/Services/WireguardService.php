@@ -89,11 +89,21 @@ class WireguardService
         $limit = $speedLimit ?: "80M/10M";
 
         // ۶. ثبت محدودیت سرعت (Queue) به صورت داینامیک
-        $this->api->bs_mkt_rest_api_add('/queue/simple', [
+        $queueResponse = $this->api->bs_mkt_rest_api_add('/queue/simple', [
             'name' => $configFile,
             'target' => "{$ipAddress}/32",
             'max-limit' => $limit, // مقدار داینامیک شد!
         ]);
+
+        if (! ($queueResponse['ok'] ?? false)) {
+            // Do not leave a peer without its speed queue behind.
+            try {
+                $this->removeClient($keys['public']);
+            } catch (\Throwable) {
+            }
+
+            return ['status' => false, 'message' => 'خطا در ثبت محدودیت سرعت کاربر: ' . ($queueResponse['error'] ?? 'خطای نامشخص')];
+        }
 
         // ۷. تولید فایل کانفیگ و QR Code
         $this->generateConfigFile($keys['private'], $interface['public_key'], $ipAddress, $interface['listen_port'], $configFile);
@@ -340,6 +350,64 @@ class WireguardService
         }
 
         return ['status' => true, 'message' => 'کاربر در سرور وجود نداشت (احتمالاً قبلاً پاک شده است).'];
+    }
+
+    /**
+     * Delete a peer and verify it is really gone. Used by service migration so
+     * the old protocol cannot stay active on the router.
+     */
+    public function removeClientVerified(string $publicKey): array
+    {
+        if (! $this->connect()) {
+            return ['status' => false, 'message' => 'سرور میکروتیک در دسترس نیست.'];
+        }
+
+        $peer = $this->api->bs_mkt_rest_api_get('/interface/wireguard/peers?interface=ROS_WG_USERS&public-key=' . rawurlencode($publicKey));
+
+        if (! ($peer['ok'] ?? false)) {
+            return ['status' => false, 'message' => 'خواندن وضعیت Peer از سرور ناموفق بود.'];
+        }
+
+        $rows = $peer['data'] ?? [];
+        if (empty($rows)) {
+            return ['status' => true, 'message' => 'کاربر از قبل روی سرور وجود ندارد.', 'deleted' => false];
+        }
+
+        $row = collect($rows)->firstWhere('public-key', $publicKey) ?? $rows[0];
+        $peerId = (string) ($row['.id'] ?? '');
+        if ($peerId === '') {
+            return ['status' => false, 'message' => 'شناسه Peer روی سرور یافت نشد.'];
+        }
+
+        $deleted = $this->api->bs_mkt_rest_api_del('/interface/wireguard/peers/' . $peerId);
+        if (! ($deleted['ok'] ?? false)) {
+            return ['status' => false, 'message' => 'حذف Peer از سرور ناموفق بود: ' . ($deleted['error'] ?? 'خطای نامشخص')];
+        }
+
+        $target = (string) ($row['allowed-address'] ?? '');
+        if ($target !== '') {
+            $queues = $this->api->bs_mkt_rest_api_get('/queue/simple?target=' . rawurlencode($target));
+            if ($queues['ok'] ?? false) {
+                foreach ($queues['data'] ?? [] as $queue) {
+                    if (! empty($queue['.id'])) {
+                        $this->api->bs_mkt_rest_api_del('/queue/simple/' . (string) $queue['.id']);
+                    }
+                }
+            }
+        }
+
+        $verify = $this->api->bs_mkt_rest_api_get('/interface/wireguard/peers');
+        if (! ($verify['ok'] ?? false)) {
+            return ['status' => false, 'message' => 'پس از حذف، وضعیت Peerها قابل تأیید نبود.'];
+        }
+
+        $stillThere = collect($verify['data'] ?? [])->contains(fn ($item) => (string) ($item['public-key'] ?? '') === $publicKey);
+
+        if ($stillThere) {
+            return ['status' => false, 'message' => 'سرور حذف Peer را تأیید نکرد.'];
+        }
+
+        return ['status' => true, 'message' => 'کاربر از سرور حذف و تأیید شد.', 'deleted' => true];
     }
 
     /**

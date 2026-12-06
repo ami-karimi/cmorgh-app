@@ -3,6 +3,8 @@
 namespace App\Services\Reconciliation\Detectors;
 
 use App\Enums\Reconciliation\IssueType;
+use App\Models\Accounts;
+use App\Models\WireGuardKeyHistory;
 use App\Services\Reconciliation\PeerMatcher;
 use App\Support\Reconciliation\DetectedIssue;
 use App\Support\Reconciliation\DetectionContext;
@@ -101,6 +103,51 @@ class PresenceDetector implements Detector
         foreach ($pairing["unmatched_server"] as $peer) {
             // IP ranges are repeated on every server; only Public Key is a global identity.
             $globalOwners = $peer->publicKey ? ($context->globalByKey[$peer->publicKey] ?? []) : [];
+
+            $history = ($globalOwners === [] && $peer->publicKey)
+                ? WireGuardKeyHistory::where("public_key", $peer->publicKey)
+                    ->whereNotNull("replaced_at")
+                    ->latest("id")
+                    ->first()
+                : null;
+
+            if ($history) {
+                $historyAccount = Accounts::find($history->account_id);
+                $historyOwner = $historyAccount?->users()->first();
+
+                $issues[] = new DetectedIssue(
+                    type: IssueType::SupersededServerPeer,
+                    serverId: $context->server->id,
+                    identity: $peer->identity(),
+                    title: "Peer قدیمی و جایگزین‌شده (کانفیگ قبلی)",
+                    summary: "این Peer با کلید قدیمی کانفیگ اکانت #" . $history->account_id . " است که در " . ($history->replaced_at?->toDateTimeString() ?? "گذشته") . " به سرور/کلید جدید منتقل شده و دیگر به رکورد فعلی متصل نیست.",
+                    dbState: "SUPERSEDED",
+                    serverState: $peer->disabled ? "DISABLED" : "ACTIVE",
+                    accountId: (int) $history->account_id,
+                    wireguardUserId: (int) $history->wireguard_user_id,
+                    ownerId: $historyOwner?->id,
+                    publicKey: $peer->publicKey,
+                    ip: $peer->primaryIp(),
+                    serverPeerId: $peer->id,
+                    interface: $peer->interface,
+                    lastHandshakeAt: $peer->lastHandshakeAt($context->probe->scannedAt)?->toDateTimeString(),
+                    lastHandshakeSeconds: $peer->lastHandshakeSeconds(),
+                    serverRx: $peer->rx,
+                    serverTx: $peer->tx,
+                    serverDisabled: $peer->disabled,
+                    evidence: [
+                        "history_id" => $history->id,
+                        "replaced_at" => $history->replaced_at?->toDateTimeString(),
+                        "replaced_by_server_id" => $history->replaced_by_server_id,
+                        "old_profile" => $history->profile_name,
+                        "old_public_key" => $history->public_key,
+                        "server_peer" => $peer->safe,
+                    ],
+                );
+
+                continue;
+            }
+
             $otherServerOwner = collect($globalOwners)->first(fn ($db) => (int) $db->serverId !== (int) $context->server->id);
 
             if ($otherServerOwner) {

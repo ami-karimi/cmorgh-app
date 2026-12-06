@@ -36,14 +36,10 @@ class AgentRenewAccountConversation extends Conversation
 
         $bot->answerCallbackQuery();
 
-        // واکشی گروه‌ها بر اساس نوع سرویس اکانت (مثلا فقط وایرگاردها رو بیاره اگه اکانت وایرگارده)
-        $query = Group::where('is_enabled', 1);
-        if ($account->service_group === 'wireguard') {
-            $query->where('name', 'like', '%وایرگارد%');
-        } else {
-            $query->where('name', 'not like', '%وایرگارد%');
-        }
-        $groups = $query->get();
+        // Only plans explicitly bound to the account's current protocol.
+        $groups = Group::where('is_enabled', 1)
+            ->forServiceGroup($account->service_group)
+            ->get();
 
         if ($groups->isEmpty()) {
             $bot->sendMessage("⚠️ هیچ پکیجی برای تمدید این سرویس یافت نشد.");

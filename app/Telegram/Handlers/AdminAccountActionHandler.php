@@ -82,7 +82,9 @@ class AdminAccountActionHandler
             return;
         }
 
-        $groups = Group::where('is_enabled', 1)->get();
+        $groups = Group::where('is_enabled', 1)
+            ->forServiceGroup($account->service_group)
+            ->get();
         $keyboard = InlineKeyboardMarkup::make();
 
         foreach ($groups as $group) {

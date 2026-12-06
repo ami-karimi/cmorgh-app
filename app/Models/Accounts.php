@@ -13,6 +13,8 @@ class Accounts extends Model
         "disabled_at" => "datetime",
         "quota_exhausted_at" => "datetime",
         "archived_at" => "datetime",
+        "expire_date" => "datetime",
+        "first_login" => "datetime",
     ];
 
 

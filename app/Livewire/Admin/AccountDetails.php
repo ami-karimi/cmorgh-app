@@ -220,6 +220,19 @@ class AccountDetails extends Component
         }
 
         $account = Accounts::findOrFail($this->accountId);
+        $group = Group::find($this->group_id);
+
+        if (! $group || ((int) $group->is_enabled !== 1 && (int) $this->group_id !== (int) $account->group_id)) {
+            $this->addError('group_id', 'گروه انتخاب‌شده فعال نیست.');
+            return;
+        }
+
+        // A protocol change is a migration, not an edit. It must go through
+        // the dedicated renewal page with feasibility checks and confirmation.
+        if ($group->resolvedServiceGroup() !== Group::normalizeServiceGroup($account->service_group)) {
+            $this->addError('group_id', 'نوع سرویس گروه انتخاب‌شده با سرویس فعلی متفاوت است. از صفحه «تمدید و مدیریت سرویس» برای تغییر نوع سرویس استفاده کنید.');
+            return;
+        }
 
         // بروزرسانی اکانت اصلی
         $account->update([
@@ -448,7 +461,13 @@ class AccountDetails extends Component
     {
         $account = Accounts::with('group')->findOrFail($this->accountId);
         $activities = UserActivity::with('causer')->where('user_id', $account->id)->latest('id')->take(15)->get();
-        $groups = Group::where('is_enabled', 1)->get();
+        $groups = Group::where(function ($query) use ($account) {
+            $query->where('id', $account->group_id)
+                ->orWhere(function ($compatible) use ($account) {
+                    $compatible->where('is_enabled', 1)
+                        ->forServiceGroup($account->service_group);
+                });
+        })->get();
         $creators = User::whereIn('role', ['admin', 'manager', 'agent', 'sub_agent'])->get();
 
         // 🔍 سرچ زنده برای یافتن مشتری (کاربر متصل)

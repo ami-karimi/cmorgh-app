@@ -83,6 +83,7 @@ Route::middleware(['auth', 'is_customer'])->prefix('customer')->name('customer.'
 
     Route::get('/dashboard', \App\Livewire\Customer\Dashboard::class)->name('dashboard');
     Route::get('/services', \App\Livewire\Customer\Dashboard::class)->name('services');
+    Route::get('/services/{id}/renew', \App\Livewire\Shared\RenewServicePage::class)->name('services.renew');
     Route::get('/account', \App\Livewire\Customer\Account::class)->name('account');
     Route::get('/my-orders', \App\Livewire\Customer\MyOrders::class)->name('orders');
     Route::get('/wallet', \App\Livewire\Customer\Wallet::class)->name('wallet');
@@ -112,6 +113,7 @@ Route::middleware(['auth', 'is_reseller'])->prefix('reseller')->name('reseller.'
     Route::get('/sub-agents', \App\Livewire\Agent\SubAgentManager::class)->name('sub-agents');
     Route::get('/account/create/{customer_id?}', \App\Livewire\Agent\AccountCreate::class)->name('accounts.create');
     Route::get('/users/{id}', \App\Livewire\Agent\UserDetails::class)->name('users.show');
+    Route::get('/account/{id}/renew', \App\Livewire\Shared\RenewServicePage::class)->name('accounts.renew');
     Route::get('/account/{id}', \App\Livewire\Agent\AccountDetail::class)->name('accounts.show');
 });
 
@@ -145,6 +147,7 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
     Route::get('/accounts/list',\App\Livewire\Admin\AccountManager::class)->name('accounts.list');
     Route::get('/accounts/activity',\App\Livewire\Admin\ActivityLogManager::class)->name('accounts.logs');
     Route::get('/accounts/create',\App\Livewire\Admin\AccountCreate::class)->name('accounts.create');
+    Route::get('/accounts/{id}/renew', \App\Livewire\Shared\RenewServicePage::class)->name('accounts.renew');
     Route::get('/accounts/{id}',\App\Livewire\Admin\AccountDetails::class)->name('accounts.show');
     Route::get('/users',\App\Livewire\Admin\UserManager::class)->name('users.index');
     Route::get('/settings',\App\Livewire\Admin\SiteSettings::class)->name('settings');

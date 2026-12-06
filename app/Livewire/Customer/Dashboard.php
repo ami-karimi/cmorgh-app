@@ -544,33 +544,6 @@ class Dashboard extends Component
         $hasOutage = $services->where('status', 'outage')->count() > 0;
         $hasDegraded = $services->where('status', 'degraded')->count() > 0;
 
-        // بسته‌های موجود برای تمدید
-        $availableGroups = collect();
-        if ($this->isAccRechargeModalOpen && $this->selectedAccountId) {
-            $selectedAccount = Auth::user()->vpnAccounts()->find($this->selectedAccountId);
-            if ($selectedAccount) {
-                $groupQuery = Group::where('is_enabled', 1);
-                if ($selectedAccount->service_group === 'wireguard') {
-                    $groupQuery->where(function ($q) {
-                        $q->where('name', 'LIKE', '%وایرگارد%')
-                            ->orWhere('name', 'LIKE', '%wireguard%')
-                            ->orWhere('name', 'LIKE', '%WireGuard%');
-                    });
-                } elseif ($selectedAccount->service_group === 'v2ray') {
-                    $groupQuery->where(function ($q) {
-                        $q->where('name', 'LIKE', '%v2ray%')
-                            ->orWhere('name', 'LIKE', '%V2ray%');
-                    });
-                } else {
-                    $groupQuery->where('name', 'NOT LIKE', '%وایرگارد%')
-                        ->where('name', 'NOT LIKE', '%wireguard%')
-                        ->where('name', 'NOT LIKE', '%WireGuard%')
-                        ->where('name', 'NOT LIKE', '%v2ray%');
-                }
-                $availableGroups = $groupQuery->get();
-            }
-        }
-
         // آمار سریع
         $quickStats = $this->getQuickStats($accountsData);
 
@@ -605,7 +578,6 @@ class Dashboard extends Component
             'bankInfo' => $bankInfo,
             'hasOutage' => $hasOutage,
             'hasDegraded' => $hasDegraded,
-            'availableGroups' => $availableGroups,
             'balance' => $user->balance,
             'quickStats' => $quickStats,
             'smartAlerts' => $smartAlerts,

@@ -150,32 +150,10 @@ trait ManagesAccountCreation
         ];
     }
 
-    /** Plans are linked to a protocol by the existing naming convention. */
+    /** Plans follow the explicit group protocol, with a legacy name fallback. */
     public function scopePlansForProtocol($query, ?string $protocol)
     {
-        $protocol = $protocol ?: 'l2tp_cisco';
-
-        if ($protocol === 'wireguard') {
-            return $query->where(function ($builder) {
-                $builder->where('name', 'like', '%وایرگارد%')
-                    ->orWhere('name', 'like', '%wireguard%')
-                    ->orWhere('name', 'like', '%wg%');
-            });
-        }
-
-        if ($protocol === 'v2ray') {
-            return $query->where(function ($builder) {
-                $builder->where('name', 'like', '%v2ray%')->orWhere('name', 'like', '%V2ray%');
-            });
-        }
-
-        return $query->where(function ($builder) {
-            $builder->where('name', 'not like', '%وایرگارد%')
-                ->where('name', 'not like', '%wireguard%')
-                ->where('name', 'not like', '%wg%')
-                ->where('name', 'not like', '%v2ray%')
-                ->where('name', 'not like', '%V2ray%');
-        });
+        return $query->forServiceGroup($protocol ?: 'l2tp_cisco');
     }
 
     /** Presentation facts for one plan, all sourced from the groups table. */

@@ -92,7 +92,29 @@ class AccountManager extends Component
                 break;
             case 'change_group':
                 $this->validate(['bulkGroupId' => 'required']);
-                Accounts::whereIn('id', $this->selectedAccounts)->update(['group_id' =>$this->bulkGroupId]);
+                $bulkGroup = Group::where('is_enabled', 1)->find($this->bulkGroupId);
+                if (! $bulkGroup) {
+                    session()->flash('error', 'گروه انتخاب‌شده فعال نیست.');
+                    return;
+                }
+                $changed = 0;
+                $skipped = 0;
+                foreach ($this->selectedAccounts as $id) {
+                    $acc = Accounts::find($id);
+                    if (! $acc) {
+                        continue;
+                    }
+                    if ($bulkGroup->resolvedServiceGroup() !== Group::normalizeServiceGroup($acc->service_group)) {
+                        $skipped++;
+                        continue;
+                    }
+                    $acc->group_id = $bulkGroup->id;
+                    $acc->save();
+                    $changed++;
+                }
+                if ($skipped > 0) {
+                    session()->flash('error', "{$changed} اکانت به گروه جدید منتقل شد؛ {$skipped} اکانت به دلیل تفاوت نوع سرویس منتقل نشدند و باید از صفحه تمدید Migrate شوند.");
+                }
                 break;
             case 'change_creator':
                 $this->validate(['bulkCreatorId' => 'required']);
@@ -150,23 +172,13 @@ class AccountManager extends Component
                 }
                 break;
             case 'recharge':
-                foreach ($this->selectedAccounts as$id) {
+                $policy = app(\App\Services\Renewal\ExpirationPolicy::class);
+                foreach ($this->selectedAccounts as $id) {
                     $acc = Accounts::with('group')->find($id);
-                    if ($acc && $acc->group) {$newExpireDate = clone now();
-                        if ($acc->group->expire_type === 'days') {
-                            $newExpireDate->addDays($acc->group->expire_value);
-                        } elseif ($acc->group->expire_type === 'months') {
-                            $newExpireDate->addMonths($acc->group->expire_value);
-                        }
-
-                        $acc->update([
-                            'usage' => 0,
-                            'max_usage' => $acc->group->group_volume * 1073741824,
-                            'expire_date' => $newExpireDate,
-                            'multi_login' => $acc->group->multi_login,
-                            'expired' => 0,
-                            'is_enabled' => 1
-                        ]);
+                    if ($acc && $acc->group) {
+                        $policy->apply($acc, $acc->group, false);
+                        $acc->is_enabled = 1;
+                        $acc->save();
                     }
                 }
                 break;
@@ -223,6 +235,19 @@ class AccountManager extends Component
 
         $group = Group::find($this->group_id);
 
+        if (! $group || (int) $group->is_enabled !== 1) {
+            $this->addError('group_id', 'گروه انتخاب‌شده فعال نیست.');
+            return;
+        }
+
+        if ($this->accountId) {
+            $existingProtocol = Group::normalizeServiceGroup((string) Accounts::find($this->accountId)?->service_group);
+            if ($group->resolvedServiceGroup() !== $existingProtocol) {
+                $this->addError('group_id', 'تغییر پروتکل از این فرم مجاز نیست؛ از صفحه «تمدید و مدیریت سرویس» استفاده کنید.');
+                return;
+            }
+        }
+
         $data = [
             'username' => $this->username,
             'password' => $this->password,
@@ -230,7 +255,7 @@ class AccountManager extends Component
             'phonenumber' => $this->phonenumber,
             'group_id' => $this->group_id,
             'multi_login' => $this->multi_login,
-            'service_group' => $this->service_group,
+            'service_group' => $group->resolvedServiceGroup(),
             'is_enabled' => $this->is_enabled ? 1 : 0,
             'in_app' => $this->in_app ? 1 : 0,
             'can_create_wg' => $this->can_create_wg ? 1 : 0,

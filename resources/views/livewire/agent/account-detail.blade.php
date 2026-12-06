@@ -50,10 +50,10 @@
 
             {{-- Right: Actions --}}
             <div class="flex flex-wrap items-center gap-2">
-                <button wire:click="openRechargeModal" class="px-5 py-2.5 bg-[#3b82f6] hover:bg-[#2563eb] text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-[#3b82f6]/20">
+                <a href="{{ route('reseller.accounts.renew', $account->id) }}" wire:navigate class="px-5 py-2.5 bg-[#3b82f6] hover:bg-[#2563eb] text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-[#3b82f6]/20">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                    شارژ و تمدید
-                </button>
+                    تمدید و مدیریت سرویس
+                </a>
 
                 <button wire:click="openEditModal" class="px-4 py-2.5 bg-[#243247] hover:bg-[#17253a] text-[#F8FAFC] rounded-xl text-xs font-bold transition border border-[#243247]">
                     ویرایش
@@ -561,71 +561,6 @@
                 <button wire:click="$set('showQrModal', false)" class="mt-4 w-full py-2.5 bg-[#243247] hover:bg-[#17253a] text-[#F8FAFC] font-bold text-xs rounded-xl transition">
                     بستن
                 </button>
-            </div>
-        </div>
-    @endif
-
-    {{-- ============================================ --}}
-    {{-- 6. RECHARGE MODAL                            --}}
-    {{-- ============================================ --}}
-    @if($isRechargeModalOpen)
-        <div class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#080f1d]/90 backdrop-blur-md">
-            <div class="fixed inset-0" wire:click="$set('isRechargeModalOpen', false)"></div>
-            <div class="relative w-full max-w-md bg-[#111c2e] border border-[#243247] rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto">
-                <div class="flex items-center justify-between p-5 border-b border-[#243247]">
-                    <h2 class="text-sm font-bold text-[#F8FAFC] flex items-center gap-2">
-                        <svg class="w-5 h-5 text-[#F59E0B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        شارژ و تمدید سرویس
-                    </h2>
-                    <button wire:click="$set('isRechargeModalOpen', false)" class="p-1.5 rounded-lg bg-[#243247] text-[#94A3B8] hover:text-[#F8FAFC] transition">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                </div>
-
-                <div class="p-5">
-                    <div class="mb-4 p-3 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/20 text-[#F59E0B] text-xs font-bold leading-relaxed text-justify">
-                        نماینده گرامی، پس از تایید، هزینه پلن انتخابی به صورت سیستمی از موجودی کیف پول شما کسر خواهد شد.
-                    </div>
-
-                    <form wire:submit.prevent="confirmRecharge" class="space-y-4">
-                        <div>
-                            <label class="block text-xs font-bold text-[#94A3B8] mb-2">انتخاب پلن</label>
-                            <select wire:model="selectedGroupId" class="w-full bg-[#080f1d] border border-[#243247] text-[#F8FAFC] text-sm rounded-xl p-3 outline-none focus:ring-1 focus:ring-[#3b82f6]">
-                                @foreach($availableGroups ?? [] as $group)
-                                    <option value="{{ $group->id }}">{{ $group->name }} ({{ number_format($group->getFinalPriceFor(auth()->user())) }} تومان)</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="pt-3 border-t border-[#243247]">
-                            <label class="flex items-start gap-3 cursor-pointer group">
-                                <input type="checkbox" wire:model="pay_from_user_wallet" class="mt-0.5 w-4 h-4 rounded bg-[#080f1d] border-[#243247] text-[#3b82f6] focus:ring-[#3b82f6]/30 focus:ring-offset-0 cursor-pointer">
-                                <div class="flex flex-col">
-                                    <span class="text-xs font-bold text-[#F8FAFC] group-hover:text-[#3b82f6] transition">کسر هزینه از کیف پول کاربر</span>
-                                    <span class="text-[10px] text-[#94A3B8] mt-0.5">در صورت غیرفعال بودن، تمدید بدون کسر اعتبار از کیف پول کاربر انجام می‌شود.</span>
-                                </div>
-                            </label>
-                        </div>
-
-                        @error('wallet')
-                        <div class="p-3 bg-[#EF4444]/10 border border-[#EF4444]/20 rounded-xl flex items-start gap-2">
-                            <svg class="w-4 h-4 text-[#EF4444] mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                            <span class="text-[#EF4444] text-xs font-bold leading-relaxed">{{ $message }}</span>
-                        </div>
-                        @enderror
-
-                        <div class="pt-3 flex justify-end gap-3 border-t border-[#243247]">
-                            <button type="button" wire:click="$set('isRechargeModalOpen', false)" class="px-5 py-2.5 bg-[#243247] hover:bg-[#17253a] text-[#F8FAFC] font-bold text-xs rounded-xl transition">
-                                انصراف
-                            </button>
-                            <button type="submit" wire:loading.attr="disabled" class="px-6 py-2.5 bg-[#3b82f6] hover:bg-[#2563eb] text-white font-bold text-xs rounded-xl shadow-lg shadow-[#3b82f6]/25 flex items-center gap-2 transition">
-                                <svg wire:loading wire:target="confirmRecharge" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>
-                                <span wire:loading.remove wire:target="confirmRecharge">تأیید و تمدید</span>
-                                <span wire:loading wire:target="confirmRecharge">در حال پردازش...</span>
-                            </button>
-                        </div>
-                    </form>
-                </div>
             </div>
         </div>
     @endif

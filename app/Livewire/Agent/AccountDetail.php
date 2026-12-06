@@ -381,10 +381,6 @@ class AccountDetail extends Component
 
         $data['creators'] = User::whereIn('id', $allowedCreators)->get();
 
-        // ۶. گروه (پلن) های مجاز برای این نماینده
-        $hiddenGroups = DB::table('agent_hidden_groups')->where('agent_id', $currentAgentId)->pluck('group_id')->toArray();
-        $data['availableGroups'] = Group::where('is_enabled', 1)->whereNotIn('id', $hiddenGroups)->get();
-
         // ۷. واکشی اطلاعات سرویس بر اساس نوع پروتکل
         if ($this->account->service_group === 'wireguard') {
             $data['wgConfigs'] = WireGuardUsers::where('user_id', $this->account->id)->get();

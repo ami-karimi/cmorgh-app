@@ -46,10 +46,10 @@
                     ویرایش
                 </button>
 
-                <button wire:click="openRechargeModal" class="px-6 py-2.5 bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 text-white rounded-xl text-sm font-bold transition-all shadow-lg shadow-brand-500/25 flex items-center gap-2">
+                <a href="{{ route('admin.accounts.renew', $accountId) }}" wire:navigate class="px-6 py-2.5 bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 text-white rounded-xl text-sm font-bold transition-all shadow-lg shadow-brand-500/25 flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                    شارژ و تمدید
-                </button>
+                    مدیریت تمدید
+                </a>
             </div>
         </div>
     </div>
@@ -678,50 +678,6 @@
                             </button>
                         </div>
 
-                    </form>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if($isRechargeModalOpen)
-        <div class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-md transition-all animate-fade-in" wire:key="recharge-modal">
-            <div class="relative w-full max-w-sm bg-zinc-900 border border-zinc-700/50 rounded-[1.25rem] shadow-2xl overflow-hidden">
-                <div class="flex items-center justify-between px-6 py-5 border-b border-zinc-800/60 bg-zinc-900">
-                    <h2 class="text-sm font-bold text-white flex items-center gap-2">
-                        <svg class="w-5 h-5 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        شارژ و تمدید سرویس
-                    </h2>
-                    <button wire:click="$set('isRechargeModalOpen', false)" class="p-1 text-zinc-500 hover:text-white bg-zinc-800/50 hover:bg-zinc-700 rounded-full transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
-                </div>
-                <div class="p-6">
-                    <p class="text-[11px] text-zinc-400 mb-5 leading-relaxed bg-brand-500/10 px-4 py-3 rounded-xl border border-brand-500/20">
-                        با شارژ مجدد، ترافیک مصرفی صفر شده و دوره جدید بر اساس گروه انتخابی آغاز می‌شود (حداکثر ۳ روز باقیمانده بونوس داده می‌شود).
-                    </p>
-                    <form wire:submit.prevent="confirmRecharge" class="space-y-5">
-                        <div>
-                            <label class="block text-[11px] font-bold text-zinc-400 mb-2">تعرفه بسته جدید</label>
-                            <select wire:model="recharge_group_id" class="w-full bg-zinc-950 border border-zinc-800 text-white text-sm rounded-xl p-3 focus:ring focus:ring-brand-500/20 focus:border-brand-500/50 outline-none transition-all">
-                                @foreach($groups as $group)
-                                    <option value="{{ $group->id }}">{{ $group->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="flex items-center pt-1">
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" wire:model="pay_from_agent_wallet" class="sr-only peer">
-                                <div class="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500 border border-zinc-700"></div>
-                                <span class="ms-3 text-xs font-bold text-zinc-300">کسر هزینه پلکانی از نماینده</span>
-                            </label>
-                        </div>
-                        @error('wallet') <span class="text-rose-500 text-[11px] font-bold block mt-2 bg-rose-500/10 p-2 rounded-lg">{{ $message }}</span> @enderror
-                        <div class="pt-3 flex justify-end gap-3">
-                            <button type="button" wire:click="$set('isRechargeModalOpen', false)" class="px-5 py-2.5 bg-zinc-800 text-white font-bold text-xs rounded-xl hover:bg-zinc-700">انصراف</button>
-                            <button type="submit" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-brand-500/25 flex items-center gap-2">
-                                <svg wire:loading wire:target="confirmRecharge" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>
-                                تایید و شارژ
-                            </button>
-                        </div>
                     </form>
                 </div>
             </div>

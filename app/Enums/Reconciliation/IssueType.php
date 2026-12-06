@@ -15,6 +15,7 @@ enum IssueType: string
     case IpMismatch = "IP_MISMATCH";
     case AllowedIpsMismatch = "ALLOWED_IPS_MISMATCH";
     case PeerOnWrongServer = "PEER_ON_WRONG_SERVER";
+    case SupersededServerPeer = "SUPERSEDED_SERVER_PEER";
     case MissingPeerMetadata = "MISSING_PEER_METADATA";
     case InvalidPeerData = "INVALID_PEER_DATA";
 
@@ -46,6 +47,7 @@ enum IssueType: string
             self::IpMismatch => "اختلاف IP",
             self::AllowedIpsMismatch => "اختلاف Allowed IPs",
             self::PeerOnWrongServer => "Peer روی سرور اشتباه",
+            self::SupersededServerPeer => "Peer قدیمی جایگزین‌شده",
             self::MissingPeerMetadata => "اطلاعات ناقص برای ساخت Peer",
             self::InvalidPeerData => "اطلاعات Peer نامعتبر",
             self::DuplicatePublicKey => "Public Key تکراری",
@@ -82,7 +84,7 @@ enum IssueType: string
             self::PublicKeyMismatch, self::IpMismatch, self::AllowedIpsMismatch,
             self::PeerOnWrongServer, self::MissingPeerMetadata, self::InvalidPeerData => "identity",
             self::DuplicatePublicKey, self::IpConflict, self::MultiplePeersSameIdentity => "duplicates",
-            self::OrphanedDatabasePeer, self::ServiceWithoutOwner => "ownership",
+            self::OrphanedDatabasePeer, self::ServiceWithoutOwner, self::SupersededServerPeer => "ownership",
             default => "state",
         };
     }
@@ -106,6 +108,7 @@ enum IssueType: string
                 RemediationAction::SyncDatabaseServer,
                 ...$ignore,
             ],
+            self::SupersededServerPeer => [RemediationAction::DeleteServerPeer, ...$ignore],
             self::OrphanedDatabasePeer => [...$ignore],
             self::ExpiredServicePeerActive, self::QuotaExhaustedPeerActive => [
                 RemediationAction::DisableServerPeer,
@@ -129,6 +132,7 @@ enum IssueType: string
             self::PublicKeyMismatch => RemediationAction::DisableServerPeer,
             self::IpMismatch => RemediationAction::SyncDatabaseMetadata,
             self::PeerOnWrongServer => RemediationAction::DisableServerPeer,
+            self::SupersededServerPeer => RemediationAction::DeleteServerPeer,
             self::ExpiredServicePeerActive, self::QuotaExhaustedPeerActive => RemediationAction::DisableServerPeer,
             self::QuotaAvailablePeerDisabled => RemediationAction::EnableServerPeer,
             self::SpeedLimitMismatch => RemediationAction::UpdateSpeedLimit,

@@ -44,6 +44,10 @@
 
                 <div class="space-y-2 mb-6 flex-grow">
                     <div class="flex justify-between items-center text-xs border-b border-zinc-800/50 pb-2">
+                        <span class="text-zinc-500">نوع سرویس</span>
+                        <span class="font-bold text-brand-400">{{ $group->serviceGroupLabel() }}</span>
+                    </div>
+                    <div class="flex justify-between items-center text-xs border-b border-zinc-800/50 pb-2">
                         <span class="text-zinc-500">ترافیک مجاز</span>
                         <span class="font-bold text-zinc-300 font-mono" dir="ltr">{{ $group->group_volume > 0 ? number_format($group->group_volume) . ' GB' : 'نامحدود' }}</span>
                     </div>
@@ -120,6 +124,16 @@
                                         <option value="{{ $charge->id }}">{{ $charge->name }} (ID: {{ $charge->id }})</option>
                                     @endforeach
                                 </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-zinc-400 mb-2">نوع سرویس / پروتکل</label>
+                                <select wire:model="service_group" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl text-white p-3 focus:ring-1 focus:ring-brand-500">
+                                    <option value="wireguard">WireGuard</option>
+                                    <option value="l2tp_cisco">L2TP / RADIUS</option>
+                                    <option value="openvpn">OpenVPN</option>
+                                    <option value="v2ray">V2Ray</option>
+                                </select>
+                                @error('service_group') <span class="text-red-500 text-[10px] mt-1">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-zinc-400 mb-2">نوع گروه</label>

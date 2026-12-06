@@ -220,9 +220,9 @@
                                 <p class="text-xs text-zinc-600 dark:text-zinc-400">{{ $alert['description'] }}</p>
                             </div>
                         </div>
-                        <button wire:click="openAccRechargeModal({{ $alert['account_id'] }})" class="px-5 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold text-[11px] hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 shrink-0">
+                        <a href="{{ route('customer.services.renew', $alert['account_id']) }}" wire:navigate class="px-5 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold text-[11px] hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 shrink-0">
                             تمدید سرویس
-                        </button>
+                        </a>
                     </div>
                 @endforeach
             </div>
@@ -483,9 +483,9 @@
                         {{-- Actions --}}
                         <div class="mt-auto space-y-2">
                             {{-- Primary Action --}}
-                            <button wire:click="openAccRechargeModal({{ $acc->id }})" class="w-full py-3 {{ $needsRecharge ? 'bg-brand-500 hover:bg-brand-600 text-white shadow-lg shadow-brand-500/20' : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 shadow-md' }} font-black text-[13px] rounded-xl transition-transform active:scale-95 flex items-center justify-center gap-1.5">
-                                {{ $needsRecharge ? '⚡ شارژ و تمدید' : 'شارژ و تمدید' }}
-                            </button>
+                            <a href="{{ route('customer.services.renew', $acc->id) }}" wire:navigate class="w-full py-3 {{ $needsRecharge ? 'bg-brand-500 hover:bg-brand-600 text-white shadow-lg shadow-brand-500/20' : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 shadow-md' }} font-black text-[13px] rounded-xl transition-transform active:scale-95 flex items-center justify-center gap-1.5">
+                                {{ $needsRecharge ? '⚡ تمدید و مدیریت' : 'تمدید و مدیریت' }}
+                            </a>
 
                             {{-- Secondary Actions --}}
                             <div class="flex flex-wrap gap-1.5">
@@ -816,97 +816,5 @@
         </div>
     @endif
 
-    {{-- 4. Account Recharge Modal --}}
-    @if($isAccRechargeModalOpen)
-        <div class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-900/80 dark:bg-black/80 backdrop-blur-sm animate-fade-in" x-data @keydown.escape.window="$wire.set('isAccRechargeModalOpen', false)">
-            <div class="relative w-full max-w-md bg-white dark:bg-[#111c2e] border border-zinc-200 dark:border-zinc-800 rounded-[1.25rem] shadow-2xl overflow-hidden">
-                <div class="flex items-center justify-between px-5 py-5 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#18181b] shrink-0">
-                    <h2 class="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-brand-500"></span> شارژ و تمدید سرویس
-                    </h2>
-                    <button type="button" wire:click="$set('isAccRechargeModalOpen', false)" class="p-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-rose-500 transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                </div>
-                <div class="p-6">
-                    <div class="mb-5 p-3.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20 text-blue-700 dark:text-blue-400 text-[11px] font-bold leading-relaxed text-justify flex gap-2">
-                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        هزینه انتخاب بسته جدید مستقیماً از موجودی کیف پول شما کسر شده و سرویس بلافاصله تمدید می‌گردد.
-                    </div>
-
-                    @php
-                        $selectedAccountForRenew = \App\Models\Accounts::find($selectedAccountId);
-                        $selectedGroupForRenew = $selectedGroupId ? \App\Models\Group::find($selectedGroupId) : null;
-                        $groupPrice = $selectedGroupForRenew ? auth()->user()->getGroupPrice($selectedGroupForRenew) : 0;
-                        $balance = auth()->user()->balance;
-                        $hasEnoughBalance = $groupPrice > 0 && $balance >= $groupPrice;
-                    @endphp
-
-                    <form wire:submit.prevent="confirmAccRecharge" class="space-y-6">
-                        <div>
-                            <label class="block text-[11px] font-bold text-zinc-500 mb-2">بسته مورد نظر را انتخاب کنید</label>
-                            <select wire:model="selectedGroupId" class="w-full bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-sm rounded-xl p-3.5 outline-none focus:ring-2 focus:ring-brand-500/50 transition-all cursor-pointer font-medium">
-                                @if(isset($availableGroups) && count($availableGroups) > 0)
-                                    @foreach($availableGroups as $group)
-                                        <option value="{{ $group->id }}">{{ $group->name }} ({{ number_format(auth()->user()->getGroupPrice($group)) }} تومان)</option>
-                                    @endforeach
-                                @else
-                                    <option value="">هیچ بسته‌ای یافت نشد</option>
-                                @endif
-                            </select>
-                        </div>
-
-                        {{-- Summary --}}
-                        @if($selectedGroupForRenew)
-                            <div class="bg-zinc-50 dark:bg-[#18181b] rounded-xl p-4 border border-zinc-100 dark:border-zinc-800/80 space-y-2 text-[12px]">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-zinc-500 font-bold">بسته انتخاب شده:</span>
-                                    <span class="font-black text-zinc-900 dark:text-white">{{ $selectedGroupForRenew->name }}</span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-zinc-500 font-bold">هزینه:</span>
-                                    <span class="font-black text-brand-500">{{ number_format($groupPrice) }} تومان</span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-zinc-500 font-bold">موجودی فعلی:</span>
-                                    <span class="font-black text-zinc-900 dark:text-white">{{ number_format($balance) }} تومان</span>
-                                </div>
-                                <div class="flex items-center justify-between border-t border-zinc-200 dark:border-zinc-700/50 pt-2">
-                                    <span class="text-zinc-500 font-bold">موجودی پس از تمدید:</span>
-                                    <span class="font-black {{ $hasEnoughBalance ? 'text-emerald-500' : 'text-rose-500' }}">
-                                        {{ number_format($balance - $groupPrice) }} تومان
-                                    </span>
-                                </div>
-                            </div>
-                            @error('wallet')
-                            <div class="p-3 bg-rose-50 dark:bg-rose-500/10 border border-rose-100 dark:border-rose-500/20 rounded-xl flex items-start gap-2">
-                                <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                <span class="text-rose-700 dark:text-rose-400 text-[11px] font-bold leading-relaxed">{{ $message }}</span>
-                            </div>
-                            @enderror
-                        @endif
-
-                        <div class="pt-2 flex items-center gap-3">
-                            <button type="button" wire:click="$set('isAccRechargeModalOpen', false)" class="w-1/3 py-4 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold text-sm rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors">
-                                انصراف
-                            </button>
-                            <button type="submit" wire:loading.attr="disabled" {{ !$hasEnoughBalance ? 'disabled' : '' }} class="w-2/3 py-4 {{ $hasEnoughBalance ? 'bg-brand-500 hover:bg-brand-600 shadow-[0_8px_20px_-6px_rgba(59,130,246,0.4)]' : 'bg-zinc-300 dark:bg-zinc-700 cursor-not-allowed' }} text-white font-black text-sm rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95">
-                                <svg wire:loading wire:target="confirmAccRecharge" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>
-                                <span wire:loading.remove wire:target="confirmAccRecharge">{{ $hasEnoughBalance ? 'پرداخت و تمدید' : 'موجودی ناکافی' }}</span>
-                                <span wire:loading wire:target="confirmAccRecharge">درحال پردازش...</span>
-                            </button>
-                        </div>
-                        @if(!$hasEnoughBalance && $selectedGroupForRenew)
-                            <div class="text-center">
-                                <button type="button" wire:click="$set('isRechargeModalOpen', true); $set('isAccRechargeModalOpen', false)" class="text-[11px] font-bold text-emerald-500 hover:text-emerald-600 transition-colors">
-                                    افزایش موجودی کیف پول
-                                </button>
-                            </div>
-                        @endif
-                    </form>
-                </div>
-            </div>
-        </div>
-    @endif
 
 </div>

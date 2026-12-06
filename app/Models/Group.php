@@ -128,6 +128,190 @@ class Group extends Model
         return $defaultSpeed;
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Protocol / plan-type helpers shared by every panel.                 */
+    /* ------------------------------------------------------------------ */
 
+    public static function normalizeServiceGroup(?string $protocol): string
+    {
+        $protocol = strtolower(trim((string) $protocol));
 
+        return match ($protocol) {
+            'wg', 'wireguard' => 'wireguard',
+            'v2ray', 'xray' => 'v2ray',
+            'openvpn', 'ovpn' => 'openvpn',
+            'l2tp', 'l2tp_cisco', 'l2tp-cisco', 'cisco', 'radius' => 'l2tp_cisco',
+            default => $protocol !== '' ? $protocol : 'l2tp_cisco',
+        };
+    }
+
+    public static function inferServiceGroupFromName(?string $name): string
+    {
+        $name = (string) $name;
+
+        foreach (['وایرگارد', 'wireguard', 'wg'] as $needle) {
+            if (mb_stripos($name, $needle) !== false) {
+                return 'wireguard';
+            }
+        }
+
+        if (mb_stripos($name, 'v2ray') !== false || mb_stripos($name, 'xray') !== false) {
+            return 'v2ray';
+        }
+
+        if (mb_stripos($name, 'openvpn') !== false) {
+            return 'openvpn';
+        }
+
+        return 'l2tp_cisco';
+    }
+
+    /**
+     * The protocol written by the administrator wins. Legacy rows without
+     * service_group are resolved from the old naming convention only once.
+     */
+    public function resolvedServiceGroup(): string
+    {
+        $explicit = null;
+        if (\Illuminate\Support\Facades\Schema::hasColumn($this->getTable(), 'service_group')) {
+            $explicit = $this->getAttribute('service_group');
+        }
+
+        return filled($explicit)
+            ? self::normalizeServiceGroup((string) $explicit)
+            : self::inferServiceGroupFromName((string) $this->name);
+    }
+
+    public function serviceGroupLabel(): string
+    {
+        return (string) (config('renewal.protocols.' . $this->resolvedServiceGroup())
+            ?? config('renewal.protocols.l2tp_cisco', 'L2TP'));
+    }
+
+    public function isVolumePlan(): bool
+    {
+        return (int) ($this->group_volume ?? 0) > 0;
+    }
+
+    public function isUnlimitedPlan(): bool
+    {
+        return ! $this->isVolumePlan();
+    }
+
+    public function planType(): string
+    {
+        return $this->isVolumePlan() ? 'volume' : 'unlimited';
+    }
+
+    public function planTypeLabel(): string
+    {
+        return $this->isVolumePlan() ? 'حجمی' : 'نامحدود';
+    }
+
+    public function durationLabel(): string
+    {
+        $type = (string) ($this->expire_type ?? 'days');
+        $value = (int) ($this->expire_value ?? 0);
+
+        if ($type === 'no_expire') {
+            return 'بدون تاریخ انقضا';
+        }
+
+        if ($value <= 0) {
+            return 'مدت طبق تعرفه';
+        }
+
+        $unit = match ($type) {
+            'minutes' => 'دقیقه',
+            'hours' => 'ساعت',
+            'days' => 'روز',
+            'month', 'months' => 'ماه',
+            'year' => 'سال',
+            default => 'روز',
+        };
+
+        return number_format($value) . ' ' . $unit;
+    }
+
+    public function startPolicyLabel(): string
+    {
+        if ((string) ($this->expire_type ?? '') === 'no_expire') {
+            return 'بدون انقضا';
+        }
+
+        return ((int) ($this->first_login ?? 0)) === 1
+            ? 'شروع اعتبار از اولین اتصال'
+            : 'شروع اعتبار از زمان فعال‌سازی';
+    }
+
+    public function volumeLabel(): string
+    {
+        return $this->isVolumePlan()
+            ? number_format((int) $this->group_volume) . ' گیگابایت'
+            : 'حجم نامحدود';
+    }
+
+    public function usersLabel(): string
+    {
+        $users = (int) ($this->multi_login ?? 1);
+
+        return $users === 1 ? '۱ کاربر' : number_format($users) . ' کاربر';
+    }
+
+    public function scopeForServiceGroup($query, ?string $protocol)
+    {
+        $protocol = self::normalizeServiceGroup($protocol);
+        $table = $query->getModel()->getTable();
+        $hasColumn = \Illuminate\Support\Facades\Schema::hasColumn($table, 'service_group');
+
+        if (! $hasColumn) {
+            return self::applyLegacyNameFilter($query, $protocol);
+        }
+
+        return $query->where(function ($builder) use ($protocol) {
+            $builder->where('service_group', $protocol)
+                ->orWhere(function ($legacy) use ($protocol) {
+                    $legacy->where(function ($empty) {
+                        $empty->whereNull('service_group')->orWhere('service_group', '');
+                    });
+                    self::applyLegacyNameFilter($legacy, $protocol);
+                });
+        });
+    }
+
+    public function scopeForPlanType($query, string $planType)
+    {
+        return $planType === 'unlimited'
+            ? $query->where(function ($q) { $q->where('group_volume', '<=', 0)->orWhereNull('group_volume'); })
+            : $query->where('group_volume', '>', 0);
+    }
+
+    protected static function applyLegacyNameFilter($query, string $protocol)
+    {
+        if ($protocol === 'wireguard') {
+            return $query->where(function ($builder) {
+                foreach (['%وایرگارد%', '%wireguard%', '%WG%', '%wg%'] as $like) {
+                    $builder->orWhere('name', 'like', $like);
+                }
+            });
+        }
+
+        if ($protocol === 'v2ray') {
+            return $query->where(function ($builder) {
+                foreach (['%v2ray%', '%V2ray%', '%V2Ray%', '%xray%'] as $like) {
+                    $builder->orWhere('name', 'like', $like);
+                }
+            });
+        }
+
+        if ($protocol === 'openvpn') {
+            return $query->where('name', 'like', '%openvpn%');
+        }
+
+        return $query->where(function ($builder) {
+            foreach (['%وایرگارد%', '%wireguard%', '%WG%', '%wg%', '%v2ray%', '%V2ray%', '%V2Ray%', '%openvpn%'] as $like) {
+                $builder->where('name', 'not like', $like);
+            }
+        });
+    }
 }

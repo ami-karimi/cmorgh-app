@@ -8,7 +8,6 @@ use App\Models\Accounts;
 use App\Models\WireGuardUsers;
 use App\Models\Nas;
 use App\Services\VpnManagerService;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Exception;
@@ -28,10 +27,11 @@ class AccountProvisioningService
         }
         $vpnPassword = $overrides['password'] ?? Str::random(8);
 
-        // تشخیص نوع سرویس (امکان override کردن)
-        $planName = mb_strtolower($group->name);
-        $isWireguard = str_contains($planName,'وایرگارد') || str_contains($planName,'wireguard') || str_contains($planName,'wg');
-        $serviceGroup = $overrides['service_group'] ?? ($isWireguard ? 'wireguard' : 'l2tp_cisco');
+        // The group carries the authoritative protocol. Name matching is only
+        // the legacy fallback inside Group::resolvedServiceGroup().
+        $serviceGroup = \App\Models\Group::normalizeServiceGroup(
+            $overrides['service_group'] ?? $group->resolvedServiceGroup()
+        );
 
         $finalWgServerId = null;
         if ($serviceGroup === 'wireguard') {
@@ -61,33 +61,9 @@ class AccountProvisioningService
             }
         }
 
-        // ۴. محاسبات حجم و تاریخ انقضا
+        // ۴. حجم و تاریخ انقضا از سرویس مرکزی سیاست اعتبار
         $maxUsageBytes = ($group->group_volume > 0) ? ($group->group_volume * 1024 * 1024 * 1024) : 0;
-        $expType = $group->expire_type ?? 'days';
-        $expVal  = (int) ($group->expire_value ?? 30);
-
-        $expValMinute = $group->exp_val_minute ?? match($expType) {
-                'minutes' => $expVal,
-                'hours'   => $expVal * 60,
-                'days'    => $expVal * 24 * 60,
-                'month'   => $expVal * 30 * 24 * 60,
-                'months'   => $expVal * 30 * 24 * 60,
-                'year'    => $expVal * 365 * 24 * 60,
-                default   => 0,
-            };
-
-        $expireDate = null;
-        if ($group->first_login == 0) {
-            $expireDate = match($expType) {
-                'minutes' => now()->addMinutes($expVal),
-                'hours'   => now()->addHours($expVal),
-                'days'    => now()->addDays($expVal),
-                'month'   => now()->addMonths($expVal),
-                'months'   => now()->addMonths($expVal),
-                'year'    => now()->addYears($expVal),
-                default   => now()->addDays(30),
-            };
-        }
+        $expiry = app(\App\Services\Renewal\ExpirationPolicy::class)->newAccountValues($group);
 
         // ۵. آماده‌سازی خروجی
         $configData = [
@@ -100,11 +76,11 @@ class AccountProvisioningService
             'multi_login'   => $group->multi_login ?? 1,
             'expire_type'   => $group->expire_type ?? 'month',
             'expire_value'  => $group->expire_value ?? 1,
-            'expire_date'   => $expireDate,
-            'first_login'   => $group->first_login == 1 ? null : Carbon::now(),
-            'expire_set'    => $group->first_login == 1 ? 0 : 1,
+            'expire_date'   => $expiry['expire_date'],
+            'first_login'   => $expiry['first_login'],
+            'expire_set'    => $expiry['expire_set'],
             'is_enabled'    => 1,
-            'exp_val_minute'=> $expValMinute,
+            'exp_val_minute'=> $expiry['exp_val_minute'],
             'max_usage'     => $maxUsageBytes,
             'speed_limit'   => $group->mikrotik_speed ?? null,
             'wg_server_id'  => $finalWgServerId,
@@ -190,7 +166,7 @@ class AccountProvisioningService
     /**
      * متد ایزوله برای ساخت کانفیگ وایرگارد
      */
-    private function provisionWireguard(Accounts $account, $serverId, ?string $speedLimit = null)
+    public function provisionWireguard(Accounts $account, $serverId, ?string $speedLimit = null): WireGuardUsers
     {
         $speedLimit = $speedLimit ?: '10M/10M';
         $server = Nas::findOrFail($serverId);
@@ -198,21 +174,40 @@ class AccountProvisioningService
 
         $response = $wgService->createClient($account->username, $speedLimit);
 
-        if (!$response['status']) {
-            throw new Exception('خطا در ساخت کانفیگ روی سرور میکروتیک: ' . $response['message']);
+        if (! ($response['status'] ?? false)) {
+            throw new Exception('خطا در ساخت کانفیگ روی سرور میکروتیک: ' . ($response['message'] ?? 'خطای نامشخص'));
         }
 
-        WireGuardUsers::create([
-            'profile_name'       => $response['data']['config_file'],
-            'user_id'            => $account->id,
-            'server_id'          => $server->id,
-            'public_key'         => $response['data']['client_public_key'],
-            'client_private_key' => $response['data']['client_private_key'],
-            'user_ip'            => $response['data']['ip_address'],
-            'config_limit'       => $speedLimit,
-            'rx'                 => 0,
-            'tx'                 => 0,
-            'is_enabled'         => 1
-        ]);
+        try {
+            return WireGuardUsers::create([
+                'profile_name'       => $response['data']['config_file'],
+                'user_id'            => $account->id,
+                'server_id'          => $server->id,
+                'public_key'         => $response['data']['client_public_key'],
+                'client_private_key' => $response['data']['client_private_key'],
+                'user_ip'            => $response['data']['ip_address'],
+                'config_limit'       => $speedLimit,
+                'rx'                 => 0,
+                'tx'                 => 0,
+                'is_enabled'         => 1
+            ]);
+        } catch (\Throwable $e) {
+            // Never leave an orphan peer when the DB write fails.
+            try {
+                $wgService->removeClient((string) ($response['data']['client_public_key'] ?? ''));
+            } catch (\Throwable) {
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Provision a WireGuard config for an existing account during a safe
+     * L2TP -> WireGuard migration. The account row is updated by the caller.
+     */
+    public function provisionWireguardForAccount(Accounts $account, int $serverId, ?string $speedLimit = null): WireGuardUsers
+    {
+        return $this->provisionWireguard($account, $serverId, $speedLimit);
     }
 }
