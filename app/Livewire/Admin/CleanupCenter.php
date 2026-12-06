@@ -48,6 +48,7 @@ class CleanupCenter extends Component
     public ?int $confirmCandidateId = null;
     public ?string $confirmActionValue = null;
     public bool $confirmChecked = false;
+    public ?string $confirmError = null;
     public string $note = "";
 
     public ?string $message = null;
@@ -91,6 +92,7 @@ class CleanupCenter extends Component
         $this->confirmCandidateId = null;
         $this->confirmActionValue = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function clearMessage(): void
@@ -103,6 +105,7 @@ class CleanupCenter extends Component
         $this->confirmCandidateId = null;
         $this->confirmActionValue = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function closeDrawer(): void
@@ -111,6 +114,7 @@ class CleanupCenter extends Component
         $this->confirmCandidateId = null;
         $this->confirmActionValue = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function runScan(): void
@@ -178,6 +182,7 @@ class CleanupCenter extends Component
                 $this->confirmCandidateId = $id;
                 $this->confirmActionValue = "process";
                 $this->confirmChecked = false;
+                $this->confirmError = null;
             }
         } catch (Throwable $e) {
             $this->flash("error", $e->getMessage());
@@ -187,10 +192,11 @@ class CleanupCenter extends Component
     public function confirmAction(): void
     {
         if (! $this->confirmChecked) {
-            $this->flash("error", "برای اجرای پاکسازی، تأیید صریح را فعال کنید.");
+            $this->confirmError = "برای اجرا، ابتدا تیک تأیید را بزنید.";
 
             return;
         }
+        $this->confirmError = null;
 
         if (! $this->confirmCandidateId || $this->confirmActionValue !== "process") {
             $this->flash("error", "درخواست معتبر نیست.");
@@ -213,6 +219,7 @@ class CleanupCenter extends Component
         $this->confirmCandidateId = null;
         $this->confirmActionValue = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function saveNote(): void

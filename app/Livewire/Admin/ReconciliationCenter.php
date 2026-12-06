@@ -46,6 +46,7 @@ class ReconciliationCenter extends Component
     public ?int $confirmIssueId = null;
     public ?string $confirmAction = null;
     public bool $confirmChecked = false;
+    public ?string $confirmError = null;
     public string $note = "";
 
     public ?string $message = null;
@@ -100,6 +101,7 @@ class ReconciliationCenter extends Component
         $this->confirmIssueId = null;
         $this->confirmAction = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function closeDrawer(): void
@@ -109,6 +111,7 @@ class ReconciliationCenter extends Component
         $this->confirmIssueId = null;
         $this->confirmAction = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function requestAction(int $issueId, string $actionValue): void
@@ -131,6 +134,7 @@ class ReconciliationCenter extends Component
             $this->confirmIssueId = $issueId;
             $this->confirmAction = $action->value;
             $this->confirmChecked = false;
+            $this->confirmError = null;
 
             return;
         }
@@ -154,15 +158,17 @@ class ReconciliationCenter extends Component
         $this->confirmIssueId = $issueId;
         $this->confirmAction = "CHANGE_SERVER";
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function confirmAction(): void
     {
         if (! $this->confirmChecked) {
-            $this->flash("error", "برای اجرای عملیات، تأیید صریح را فعال کنید.");
+            $this->confirmError = "برای اجرا، ابتدا تیک «اجرای این عملیات را تأیید می‌کنم» را بزنید.";
 
             return;
         }
+        $this->confirmError = null;
 
         $issue = $this->confirmIssueId ? ReconciliationIssue::find($this->confirmIssueId) : null;
         $action = $this->confirmAction ? RemediationAction::tryFrom($this->confirmAction) : null;
@@ -198,6 +204,7 @@ class ReconciliationCenter extends Component
         $this->confirmIssueId = null;
         $this->confirmAction = null;
         $this->confirmChecked = false;
+        $this->confirmError = null;
     }
 
     public function markReview(int $issueId): void
