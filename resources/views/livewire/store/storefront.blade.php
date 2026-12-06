@@ -318,7 +318,7 @@
                                 </div>
                                 <div class="space-y-2 pl-11">
                                     <div class="text-sm font-bold text-white">{{ Auth::user()->name }}</div>
-                                    <div class="text-xs font-bold text-zinc-500 font-mono" dir="ltr">{{ Auth::user()->phone ?? Auth::user()->email ?? Auth::user()->username }}</div>
+                                    <div class="text-xs font-bold text-zinc-500 font-mono" dir="ltr">{{ Auth::user()->phone ?? Auth::user()->email ?? Auth::user()->name }}</div>
                                 </div>
                             </div>
                     @else

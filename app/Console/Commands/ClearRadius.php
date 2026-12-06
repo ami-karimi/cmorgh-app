@@ -2,39 +2,32 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Accounts;
 use App\Models\Radacct;
 use App\Models\RadPostAuth;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 
 class ClearRadius extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
-    protected $signature = 'vpn:clear-radius';
+    protected $signature = 'vpn:clear-radius {--days=90 : Keep sessions newer than this many days}';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Command description';
+    protected $description = 'Delete only old RADIUS accounting/auth history (retention-based, never recent sessions)';
 
-    /**
-     * Execute the console command.
-     */
     public function handle()
     {
-        $data = Accounts::whereHas('group', function ($query) {
-            $query->where('group_type', 'expire');
-        })->where('service_group', 'l2tp_cisco')->where('limited', 0)->get();
-        foreach ($data as $item){
-            Radacct::where('username',$item->username)->where('acctstoptime','!=',NULL)->delete();
-            RadPostAuth::where('username',$item->username)->delete();
-        }
+        $days = max(1, (int) $this->option('days'));
+        $cutoff = Carbon::now()->subDays($days);
 
+        $sessions = Radacct::whereNotNull('acctstoptime')
+            ->where('acctstoptime', '<', $cutoff)
+            ->delete();
+
+        $authLogs = RadPostAuth::whereNotNull('created_at')
+            ->where('created_at', '<', $cutoff)
+            ->delete();
+
+        $this->info("Deleted {$sessions} old sessions and {$authLogs} old auth logs older than {$days} days.");
+
+        return self::SUCCESS;
     }
 }

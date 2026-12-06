@@ -7,6 +7,7 @@ use Livewire\WithPagination;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
 use App\Models\User;
+use App\Models\AuditLog;
 use App\Models\Financial;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -114,7 +115,7 @@ class UserDetails extends Component
     public function addTransaction()
     {
         $this->validate([
-            'newPrice' => 'required|numeric|min:0',
+            'newPrice' => 'required|integer|min:1|max:1000000000',
             'newType' => 'required|in:plus,minus',
             'newDescription' => 'required|string|max:255',
         ]);
@@ -128,14 +129,34 @@ class UserDetails extends Component
             }
         }
 
-        Financial::create([
-            'creator' => Auth::id(),
-            'for' => $this->customer->id,
-            'type' => $this->newType,
-            'price' => $this->newPrice,
-            'description' => $this->newDescription,
-            'approved' => 1,
-        ]);
+        try {
+            DB::transaction(function () {
+                $me = User::lockForUpdate()->findOrFail(Auth::id());
+                $target = User::lockForUpdate()->findOrFail($this->customer->id);
+                $amount = (int) $this->newPrice;
+
+                if ($this->newType === 'plus') {
+                    // Manual credit/allowance; do not debit the upline agent here.
+                    Financial::create(['creator' => $me->id, 'for' => $target->id, 'type' => 'plus', 'price' => $amount, 'description' => $this->newDescription, 'approved' => 1, 'entry_kind' => 'wallet_adjustment']);
+                } else {
+                    if (Financial::lockedBalance($target->id) < $amount) {
+                        throw new \RuntimeException('موجودی کیف پول کاربر برای این کسر کافی نیست.');
+                    }
+                    Financial::create(['creator' => $me->id, 'for' => $target->id, 'type' => 'minus', 'price' => $amount, 'description' => $this->newDescription, 'approved' => 1, 'entry_kind' => 'wallet_adjustment']);
+                }
+
+                AuditLog::create([
+                    'user_id' => $me->id,
+                    'action' => 'agent_wallet_transfer',
+                    'entity' => 'financial',
+                    'entity_id' => $target->id,
+                    'new_value' => ['type' => $this->newType, 'amount' => $amount],
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->addError('newPrice', $e->getMessage());
+            return;
+        }
 
         $this->isTrxModalOpen = false;
         session()->flash('trx_msg', 'تراکنش مالی با موفقیت ثبت شد.');
@@ -143,15 +164,8 @@ class UserDetails extends Component
 
     private function getBalance()
     {
-        $plus = Financial::where('for', $this->customer->id)
-            ->whereIn('type', ['plus', 'plus_amn'])
-            ->where('approved', 1)
-            ->sum('price');
-        $minus = Financial::where('for', $this->customer->id)
-            ->whereIn('type', ['minus', 'minus_amn'])
-            ->where('approved', 1)
-            ->sum('price');
-        return $plus - $minus;
+        // Keep the same definition as User::balance so screens agree.
+        return (int) $this->customer->balance;
     }
 
     public function render()

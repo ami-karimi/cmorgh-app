@@ -210,7 +210,7 @@
                 </div>
             @else
                 {{-- نمایش اطلاعات درخواست فعال --}}
-                <div class="bg-[#111c2e] border border-[#243247] rounded-2xl p-5 shadow-sm max-w-2xl mx-auto" wire:poll.5s="checkStatus">
+                <div class="bg-[#111c2e] border border-[#243247] rounded-2xl p-5 shadow-sm max-w-2xl mx-auto" @if($activeRequest && $activeRequest->status === 'pending') wire:poll.5s="checkStatus" @endif>
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-sm font-bold text-[#F8FAFC] flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-[#F59E0B] animate-pulse"></span>
@@ -499,7 +499,7 @@
                                 class="w-full bg-[#080f1d] border border-[#243247] text-[#F8FAFC] text-xs rounded-xl px-4 py-3 focus:ring-1 focus:ring-[#F59E0B] focus:outline-none transition">
                             <option value="">-- انتخاب کنید --</option>
                             @foreach($subAgents as $sub)
-                                <option value="{{ $sub->id }}">{{ $sub->name }} ({{ $sub->username }})</option>
+                                <option value="{{ $sub->id }}">{{ $sub->name }} ({{ $sub->phone ?? $sub->email ?? '' }})</option>
                             @endforeach
                         </select>
                         @error('subAgentId') <span class="text-[#EF4444] text-[10px] mt-1 block">{{ $message }}</span> @enderror

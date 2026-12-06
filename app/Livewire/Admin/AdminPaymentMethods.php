@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use Livewire\Component;
 use Illuminate\Support\Facades\DB;
+use App\Models\AuditLog;
 use Illuminate\Support\Facades\Auth;
 use App\Models\User;
 
@@ -91,10 +92,20 @@ class AdminPaymentMethods extends Component
 
         if ($this->methodId) {
             DB::table('agent_bank_accounts')->where('id', $this->methodId)->update($data);
+            $id = $this->methodId;
         } else {
             $data['created_at'] = now();
-            DB::table('agent_bank_accounts')->insert($data);
+            $id = DB::table('agent_bank_accounts')->insertGetId($data);
         }
+
+        AuditLog::create([
+            'user_id' => Auth::id(),
+            'action' => $this->methodId ? 'update_payment_method' : 'create_payment_method',
+            'entity' => 'agent_bank_account',
+            'entity_id' => $id,
+            'new_value' => ['type' => $this->type, 'card_number' => $this->card_number, 'account_number' => $this->account_number],
+            'ip' => request()->ip(),
+        ]);
 
         $this->isModalOpen = false;
         session()->flash('success', 'روش پرداخت با موفقیت ثبت/ویرایش شد.');
@@ -102,6 +113,15 @@ class AdminPaymentMethods extends Component
 
     public function delete($id)
     {
+        $method = DB::table('agent_bank_accounts')->where('id', $id)->first();
+        AuditLog::create([
+            'user_id' => Auth::id(),
+            'action' => 'delete_payment_method',
+            'entity' => 'agent_bank_account',
+            'entity_id' => $id,
+            'old_value' => $method ? (array) $method : [],
+            'ip' => request()->ip(),
+        ]);
         DB::table('agent_bank_accounts')->where('id', $id)->delete();
         session()->flash('success', 'روش پرداخت حذف شد.');
     }

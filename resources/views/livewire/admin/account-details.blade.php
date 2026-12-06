@@ -207,7 +207,7 @@
                             <table class="w-full text-right text-xs">
                                 <thead class="bg-zinc-950/50 text-zinc-400 font-bold border-b border-zinc-800/80">
                                 <tr>
-                                    <th class="p-4 font-medium">آی‌پی کاربر</th>
+                                    <th class="p-4 font-medium">شناسه دستگاه / IP</th>
                                     <th class="p-4 font-medium">سرور میزبان</th>
                                     <th class="p-4 font-medium">زمان اتصال</th>
                                     <th class="p-4 font-medium">مدت اتصال</th>
@@ -217,7 +217,7 @@
                                 <tbody class="divide-y divide-zinc-800/50 text-zinc-300">
                                 @forelse($activeSessions as $s)
                                     <tr class="hover:bg-zinc-800/30 transition-colors">
-                                        <td class="p-4 font-mono text-white" dir="ltr">{{ $s->callingstationid }}</td>
+                                        <td class="p-4 font-mono text-white" dir="ltr">{{ $s->callingstationid ?: '—' }} @if($s->framedipaddress)<span class="text-zinc-500"> / {{ $s->framedipaddress }}</span>@endif</td>
                                         <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ $s->nasipaddress }}</td>
                                         <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ \Morilog\Jalali\Jalalian::forge($s->acctstarttime)->format('Y/m/d H:i') }}</td>
                                         <td class="p-4 font-bold text-emerald-400 font-mono" dir="ltr">{{ gmdate("H:i:s", now()->diffInSeconds($s->acctstarttime)) }}</td>
@@ -227,6 +227,39 @@
                                     </tr>
                                 @empty
                                     <tr><td colspan="5" class="py-12 text-center text-zinc-500 font-medium">هیچ کاربر آنلاینی در حال حاضر وجود ندارد.</td></tr>
+                                @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+
+                    @if($activeTab === 'session_history')
+                        <div class="overflow-x-auto animate-fade-in" wire:key="tab-session-history">
+                            <table class="w-full text-right text-xs">
+                                <thead class="bg-zinc-950/50 text-zinc-400 font-bold border-b border-zinc-800/80">
+                                <tr>
+                                    <th class="p-4 font-medium">آی‌پی کاربر</th>
+                                    <th class="p-4 font-medium">شناسه دستگاه</th>
+                                    <th class="p-4 font-medium">سرور میزبان</th>
+                                    <th class="p-4 font-medium">شروع</th>
+                                    <th class="p-4 font-medium">پایان</th>
+                                    <th class="p-4 font-medium">مدت</th>
+                                    <th class="p-4 font-medium">علت قطع</th>
+                                </tr>
+                                </thead>
+                                <tbody class="divide-y divide-zinc-800/50 text-zinc-300">
+                                @forelse($sessionHistory as $s)
+                                    <tr class="hover:bg-zinc-800/30 transition-colors">
+                                        <td class="p-4 font-mono text-white" dir="ltr">{{ $s->framedipaddress ?: '—' }}</td>
+                                        <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ $s->callingstationid ?: '—' }}</td>
+                                        <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ $s->nasipaddress }}</td>
+                                        <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ $s->acctstarttime ? \Morilog\Jalali\Jalalian::forge($s->acctstarttime)->format('Y/m/d H:i') : '—' }}</td>
+                                        <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ $s->acctstoptime ? \Morilog\Jalali\Jalalian::forge($s->acctstoptime)->format('Y/m/d H:i') : '—' }}</td>
+                                        <td class="p-4 font-mono text-zinc-400" dir="ltr">{{ $s->acctsessiontime ? gmdate('H:i:s', (int) $s->acctsessiontime) : '—' }}</td>
+                                        <td class="p-4 text-zinc-400">{{ $s->acctterminatecause ?: '—' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="7" class="py-12 text-center text-zinc-500 font-medium">هیچ نشست ثبت‌شده‌ای برای این اکانت وجود ندارد.<br><span class="text-[11px] text-zinc-600">اگر کاربر اخیراً متصل شده است، ثبت حسابداری RADIUS (acct) را بررسی کنید.</span></td></tr>
                                 @endforelse
                                 </tbody>
                             </table>
@@ -733,7 +766,7 @@
                                 @if(!empty($searchedCustomers))
                                     <div x-show="open" class="absolute z-50 right-0 left-0 mt-2 bg-zinc-800 border border-zinc-700 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-zinc-700/50">
                                         @foreach($searchedCustomers as $u)
-                                            <button type="button" wire:click="selectCustomer({{ $u->id }}, '{{ $u->name }}', '{{ $u->phone }}')" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-700 transition flex justify-between items-center text-xs">
+                                            <button type="button" wire:click="selectCustomer({{ $u->id }})" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-700 transition flex justify-between items-center text-xs">
                                                 <span class="font-bold text-white">{{ $u->name }}</span>
                                                 <span class="text-zinc-400 font-mono" dir="ltr">{{ $u->phone ?? 'بدون شماره' }}</span>
                                             </button>
@@ -758,7 +791,7 @@
                                 @if(!empty($searchedCreators))
                                     <div x-show="open" class="absolute z-50 right-0 left-0 mt-2 bg-zinc-800 border border-zinc-700 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-zinc-700/50">
                                         @foreach($searchedCreators as $u)
-                                            <button type="button" wire:click="selectCreator({{ $u->id }}, '{{ $u->name }}', '{{ $u->role }}')" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-700 transition flex justify-between items-center text-xs">
+                                            <button type="button" wire:click="selectCreator({{ $u->id }})" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-700 transition flex justify-between items-center text-xs">
                                                 <span class="font-bold text-white">{{ $u->name }}</span>
                                                 <span class="text-brand-400 text-[10px]">{{ $u->role }}</span>
                                             </button>

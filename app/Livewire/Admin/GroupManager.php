@@ -55,12 +55,14 @@ class GroupManager extends Component
     {
         $this->validate([
             'name' => 'required|string|max:255',
-            'charge_id' => 'required|integer',
+            'charge_id' => 'required|integer|exists:charge_lists,id',
             'price' => 'required|numeric|min:0',
             'price_reseler' => 'required|numeric|min:0',
             'group_volume' => 'required|numeric|min:0',
             'expire_value' => 'required|numeric|min:0',
         ]);
+
+        $oldPrice = $this->groupId ? Group::find($this->groupId)?->only(['price', 'price_reseler']) : null;
 
         Group::updateOrCreate(
             ['id' => $this->groupId],
@@ -81,6 +83,18 @@ class GroupManager extends Component
             ]
         );
 
+        if ($oldPrice) {
+            \App\Models\AuditLog::create([
+                'user_id' => auth()->id(),
+                'action' => 'update_group_price',
+                'entity' => 'group',
+                'entity_id' => $this->groupId,
+                'old_value' => $oldPrice,
+                'new_value' => ['price' => $this->price, 'price_reseler' => $this->price_reseler],
+                'ip' => request()->ip(),
+            ]);
+        }
+
         session()->flash('message', $this->groupId ? 'گروه کاربری ویرایش شد.' : 'گروه جدید با موفقیت ایجاد شد.');
         $this->resetForm();
     }
@@ -88,8 +102,15 @@ class GroupManager extends Component
     // متد اختصاصی برای دریافت اکشن Drag & Drop از فرانت‌اند
     public function updateOrder($orderedItems)
     {
+        if (! is_array($orderedItems)) {
+            return;
+        }
+
         foreach ($orderedItems as $item) {
-            Group::where('id', $item['value'])->update(['sort_order' => $item['order']]);
+            if (! is_array($item) || ! ctype_digit((string) ($item['value'] ?? '')) || ! is_numeric($item['order'] ?? null)) {
+                continue;
+            }
+            Group::where('id', (int) $item['value'])->update(['sort_order' => (int) $item['order']]);
         }
     }
 

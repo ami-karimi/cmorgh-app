@@ -103,7 +103,7 @@ class MikrotikIntegrityChecker extends SystemHealthChecker
         }
 
         try {
-            $mikrotikService = new MikrotikService($server);
+            $mikrotikService = new \App\Services\MikrotikApiService($server);
             $result = $mikrotikService->deleteUser($username);
 
             if ($result['status']) {

@@ -11,7 +11,7 @@
         [x-cloak] { display: none !important; }
     </style>
 </head>
-<body class="ui-shell bg-zinc-50 dark:bg-[#080f1d] text-zinc-900 dark:text-zinc-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300">
+<body class="ui-shell has-mobile-nav bg-zinc-50 dark:bg-[#080f1d] text-zinc-900 dark:text-zinc-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300">
 
 <a href="#main-content" class="ui-skip-link">رفتن به محتوای اصلی</a>
 <!-- Navigation / Header -->
@@ -45,7 +45,7 @@
                 aria-label="منوی اصلی"
                 :aria-expanded="mobileMenuOpen"
                 @click="mobileMenuOpen = !mobileMenuOpen"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white md:hidden"
+                class="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white md:hidden"
             >
                 <svg x-show="!mobileMenuOpen" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
@@ -158,8 +158,8 @@
                 خرید سرویس
             </a>
 
-            {{-- پروفایل --}}
-            <div class="relative" @click.away="profileOpen = false">
+            {{-- پروفایل (دسکتاپ)؛ در موبایل از تب حساب کاربری استفاده می‌شود --}}
+            <div class="relative hidden sm:block" @click.away="profileOpen = false">
                 <button
                     type="button"
                     aria-label="منوی حساب کاربری"
@@ -337,7 +337,10 @@
 
 <main id="main-content" tabindex="-1" class="ui-content flex-1 w-full max-w-6xl mx-auto p-4 sm:p-6 lg:py-8 z-10 relative">
     {{ $slot }}
+    <div class="m-nav-spacer" aria-hidden="true"></div>
 </main>
+
+<x-mobile.customer-navigation />
 
 @include('layouts.partials.ui-feedback')
 @livewireScripts

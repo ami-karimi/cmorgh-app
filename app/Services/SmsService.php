@@ -12,8 +12,8 @@ class SmsService
 
     public function __construct()
     {
-        $apiKey = env('IPPANEL_API_KEY');
-        $this->senderNumber = env('IPPANEL_SENDER');
+        $apiKey = config('ippanel.api_key');
+        $this->senderNumber = config('ippanel.sender');
 
         if ($apiKey) {
             $this->client = new Client($apiKey);

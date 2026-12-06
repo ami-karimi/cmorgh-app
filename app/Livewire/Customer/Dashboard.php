@@ -50,11 +50,34 @@ class Dashboard extends Component
     public $toastMessage = null;
     public $toastType = 'success';
 
+    // نمای خانه / سرویس‌های من در ناوبری موبایل
+    public string $view = 'home';
+    public string $serviceSearch = '';
+    public string $serviceFilter = 'all';
+
     protected $listeners = ['refreshDashboard' => 'refresh'];
+
+    public function mount(): void
+    {
+        $this->view = request()->routeIs('customer.services') ? 'services' : 'home';
+    }
+
+    public function setServiceFilter(string $filter): void
+    {
+        $this->serviceFilter = in_array($filter, ['all', 'active', 'expired', 'wireguard', 'v2ray', 'l2tp'], true)
+            ? $filter
+            : 'all';
+    }
 
     public function refresh()
     {
         // برای به‌روزرسانی صفحه بعد از عملیات‌ها
+    }
+
+    /** Resolve an account only through the authenticated customer's pivot. */
+    private function ownedAccount(int $accountId): Accounts
+    {
+        return Auth::user()->vpnAccounts()->whereKey($accountId)->firstOrFail();
     }
 
     /**
@@ -62,7 +85,7 @@ class Dashboard extends Component
      */
     public function openTutorialModal($accountId)
     {
-        $this->selectedAccount = Accounts::with('group')->findOrFail($accountId);
+        $this->selectedAccount = $this->ownedAccount((int) $accountId)->load('group');
 
         // ۱. دریافت آدرس سرور ست‌شده (بر اساس Nas یا گروه)
         $this->serverAddress = '';
@@ -100,6 +123,7 @@ class Dashboard extends Component
      */
     public function openChangePasswordModal($accountId)
     {
+        $this->ownedAccount((int) $accountId);
         $this->changingPasswordAccountId = $accountId;
         $this->newPassword = Str::random(8);
         $this->isChangePasswordModalOpen = true;
@@ -125,7 +149,7 @@ class Dashboard extends Component
             'newPassword.min' => 'رمز عبور باید حداقل ۴ کاراکتر باشد.'
         ]);
 
-        $account = Accounts::find($this->changingPasswordAccountId);
+        $account = $this->ownedAccount((int) $this->changingPasswordAccountId);
 
         if ($account) {
             $account->update([
@@ -145,10 +169,8 @@ class Dashboard extends Component
     {
         $this->selectedAccountId = $accountId;
 
-        $account = Accounts::find($accountId);
-        if ($account) {
-            $this->selectedGroupId = $account->group_id;
-        }
+        $account = $this->ownedAccount((int) $accountId);
+        $this->selectedGroupId = $account->group_id;
 
         $this->resetValidation();
         $this->isAccRechargeModalOpen = true;
@@ -164,8 +186,8 @@ class Dashboard extends Component
             'selectedAccountId' => 'required|exists:accounts,id',
         ]);
 
-        $account = Accounts::findOrFail($this->selectedAccountId);
-        $group = Group::findOrFail($this->selectedGroupId);
+        $account = $this->ownedAccount((int) $this->selectedAccountId);
+        $group = Group::where('is_enabled', 1)->findOrFail($this->selectedGroupId);
 
         $result = \App\Services\VpnManagerService::rechargeAccount(
             $account,
@@ -191,7 +213,7 @@ class Dashboard extends Component
     public function requestRecharge()
     {
         $this->validate([
-            'amount'      => 'required|numeric|min:5000',
+            'amount'      => 'required|integer|min:5000|max:100000000',
             'receipt'     => 'required|image|max:2048',
             'description' => 'nullable|string|max:255',
         ], [
@@ -202,13 +224,23 @@ class Dashboard extends Component
             'receipt.max'      => 'حجم تصویر نباید بیشتر از ۲ مگابایت باشد.',
         ]);
 
+        // One pending manual top-up per customer prevents duplicate credits.
+        $hasPending = Financial::where('for', Auth::id())
+            ->where('approved', 0)
+            ->where('type', 'plus')
+            ->exists();
+        if ($hasPending) {
+            $this->addError('amount', 'یک درخواست شارژ در انتظار بررسی دارید.');
+            return;
+        }
+
         $path = $this->receipt->store('attachments/financial', 'public');
 
         Financial::create([
             'creator'     => Auth::id(),
             'for'         => Auth::id(),
             'type'        => 'plus',
-            'price'       => $this->amount,
+            'price'       => (int) $this->amount,
             'description' => 'درخواست شارژ توسط مشتری ' . ($this->description ? '- ' . $this->description : ''),
             'attachment'  => $path,
             'approved'    => 0,
@@ -404,7 +436,10 @@ class Dashboard extends Component
         $bankAccount = null;
 
         if ($user->creator) {
-            $bankAccount = AgentBankAccount::where('user_id', $user->creator)->first();
+            $bankAccount = AgentBankAccount::where('user_id', $user->creator)
+                ->where('is_show', 1)
+                ->where('type', 'card')
+                ->first();
         }
 
         if (!$bankAccount) {
@@ -467,6 +502,31 @@ class Dashboard extends Component
             return 1;
         });
 
+        // جستجو و فیلتر سرویس‌ها فقط در نمای «سرویس‌های من» استفاده می‌شود.
+        $term = mb_strtolower(trim($this->serviceSearch));
+        $filteredAccounts = $sortedAccounts->filter(function ($item) use ($term) {
+            $account = $item['account'];
+
+            if ($term !== '' && ! str_contains(mb_strtolower((string) $account->username), $term)) {
+                return false;
+            }
+
+            return match ($this->serviceFilter) {
+                'active' => ! $item['is_expired'] && (bool) $account->is_enabled,
+                'expired' => $item['is_expired'] || ! $account->is_enabled,
+                'wireguard' => $account->service_group === 'wireguard',
+                'v2ray' => $account->service_group === 'v2ray',
+                'l2tp' => in_array($account->service_group, ['l2tp', 'l2tp_cisco', 'openvpn'], true),
+                default => true,
+            };
+        });
+
+        $recentOrders = StoreOrder::where('user_id', $user->id)
+            ->with('group')
+            ->latest()
+            ->take(3)
+            ->get();
+
         // دریافت تراکنش‌ها
         $transactions = Financial::where('for', $user->id)
             ->latest()
@@ -487,7 +547,7 @@ class Dashboard extends Component
         // بسته‌های موجود برای تمدید
         $availableGroups = collect();
         if ($this->isAccRechargeModalOpen && $this->selectedAccountId) {
-            $selectedAccount = Accounts::find($this->selectedAccountId);
+            $selectedAccount = Auth::user()->vpnAccounts()->find($this->selectedAccountId);
             if ($selectedAccount) {
                 $groupQuery = Group::where('is_enabled', 1);
                 if ($selectedAccount->service_group === 'wireguard') {
@@ -538,6 +598,8 @@ class Dashboard extends Component
 
         return view('livewire.customer.dashboard', [
             'accountsData' => $sortedAccounts,
+            'filteredAccounts' => $filteredAccounts,
+            'recentOrders' => $recentOrders,
             'transactions' => $transactions,
             'announcements' => $announcements,
             'bankInfo' => $bankInfo,

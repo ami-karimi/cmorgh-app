@@ -244,7 +244,8 @@ class AccountManager extends Component
 
         }
 
-        Accounts::updateOrCreate(['id' => $this->accountId],$data);
+        $account = Accounts::updateOrCreate(['id' => $this->accountId], $data);
+        \App\Services\ActivityLogger::log($account->id, $this->accountId ? 'اکانت توسط ادمین ویرایش شد.' : 'اکانت توسط ادمین ساخته شد.');
         session()->flash('message', $this->accountId ? 'اکانت ویرایش شد.' : 'اکانت جدید ساخته شد.');
         $this->resetForm();
     }
@@ -262,7 +263,7 @@ class AccountManager extends Component
 
         if ($this->search) {
             $query->where(function($q) {
-                $q->where('username', 'like', '\%' .$this->search . '%')
+                $q->where('username', 'like', '%' . $this->search . '%')
                     ->orWhere('name', 'like', '%' . $this->search . '%')
                     ->orWhere('phonenumber', 'like', '%' . $this->search . '%');
             });

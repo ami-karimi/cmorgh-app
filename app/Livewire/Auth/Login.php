@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use App\Services\SmsService;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Support\Facades\RateLimiter;
 
 #[Title('ورود یا ثبت‌نام | همراه سیمرغ')]
 #[Layout('layouts.app')]
@@ -36,18 +37,27 @@ class Login extends Component
         ]);
 
         // تشخیص ایمیل یا شماره تماس
-        if (filter_var($this->identifier, FILTER_VALIDATE_EMAIL)) {$this->loginType = 'email';
-            $userExists = User::where('email',$this->identifier)->where('is_active',1)->exists();
+        if (filter_var($this->identifier, FILTER_VALIDATE_EMAIL)) {
+            $this->loginType = 'email';
+            $existing = User::where('email', $this->identifier)->first();
         } else {
             $this->loginType = 'phone';
 
-            if (!preg_match('/^(0|\+98|0098)?9\d{9}$/', $this->identifier)) {$this->addError('identifier', 'فرمت ایمیل یا شماره موبایل صحیح نیست.');
+            if (!preg_match('/^(0|\+98|0098)?9\d{9}$/', $this->identifier)) {
+                $this->addError('identifier', 'فرمت ایمیل یا شماره موبایل صحیح نیست.');
                 return;
             }
 
             $formattedPhone = $this->normalizePhoneNumber($this->identifier);
-            $userExists = User::where('phone',$formattedPhone)->where('is_active',1)->exists();
+            $existing = User::where('phone', $formattedPhone)->first();
         }
+
+        if ($existing && (int) $existing->is_active !== 1) {
+            $this->addError('identifier', 'این حساب کاربری غیرفعال شده است. با پشتیبانی تماس بگیرید.');
+            return;
+        }
+
+        $userExists = (bool) $existing;
 
         if ($userExists) {
             $this->step = 'login_password';
@@ -71,11 +81,19 @@ class Login extends Component
             $formattedPhone =$this->normalizePhoneNumber($this->identifier);$credentials = ['phone' => $formattedPhone, 'password' =>$this->password];
         }
 
-        if (Auth::attempt($credentials,$this->remember)) {
+        $rateKey = 'web-login:' . sha1((string) $this->identifier) . '|' . request()->ip();
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            $this->addError('password', 'تلاش‌های ناموفق زیاد است؛ لطفاً چند دقیقه بعد دوباره تلاش کنید.');
+            return;
+        }
+
+        if (Auth::attempt($credentials + ['is_active' => 1], $this->remember)) {
+            RateLimiter::clear($rateKey);
             session()->regenerate();
             return $this->redirect(Auth::user()->dashboard_url, navigate: true);
         }
 
+        RateLimiter::hit($rateKey, 300);
         $this->addError('password', 'ایمیل/شماره یا رمز عبور اشتباه است.');
     }
 
@@ -83,13 +101,24 @@ class Login extends Component
     {
         if ($this->loginType === 'email') return;
 
+        $otpKey = 'otp:' . sha1((string) $this->identifier);
+        if (RateLimiter::tooManyAttempts($otpKey, 5)) {
+            $this->addError('otp', 'تعداد درخواست کد تایید زیاد است؛ لطفاً بعداً تلاش کنید.');
+            return;
+        }
+        RateLimiter::hit($otpKey, 3600);
+
         $otpCode = Functions::otp(5);
-        session()->put('login_otp_' . $this->identifier,$otpCode);
+        session()->put('login_otp_' . $this->identifier, [
+            'code' => $otpCode,
+            'expires' => time() + 300,
+            'attempts' => 0,
+        ]);
 
         $smsService = new SmsService();
         $result =$smsService->sendPattern(
             $this->normalizePhoneNumber($this->identifier),
-            env('IPPANEL_VERIFY_PATTERN'),
+            config('ippanel.verify_pattern'),
             ['code' => $otpCode]
         );
 
@@ -104,18 +133,51 @@ class Login extends Component
     public function verifyLoginOtp()
     {
         $this->validate(['otp' => 'required|numeric']);
-        $savedOtp = session()->get('login_otp_' .$this->identifier);
 
-        if ($savedOtp && $this->otp ===$savedOtp) {
-            session()->forget('login_otp_' . $this->identifier);$formattedPhone = $this->normalizePhoneNumber($this->identifier);
-            $user = User::where('phone',$formattedPhone)->first();
-
-            Auth::login($user,$this->remember);
-            session()->regenerate();
-            return $this->redirect(Auth::user()->dashboard_url, navigate: true);
+        if (! $this->otpIsValid()) {
+            $this->addError('otp', 'کد تایید اشتباه یا منقضی شده است.');
+            return;
         }
 
-        $this->addError('otp', 'کد تایید اشتباه است.');
+        $formattedPhone = $this->normalizePhoneNumber($this->identifier);
+        $user = User::where('phone', $formattedPhone)->where('is_active', 1)->first();
+        if (! $user) {
+            $this->addError('otp', 'حساب کاربری فعال یافت نشد.');
+            return;
+        }
+
+        session()->forget('login_otp_' . $this->identifier);
+        Auth::login($user, $this->remember);
+        session()->regenerate();
+        return $this->redirect(Auth::user()->dashboard_url, navigate: true);
+    }
+
+    private function otpIsValid(): bool
+    {
+        $key = 'login_otp_' . $this->identifier;
+        $state = session()->get($key);
+
+        if (is_string($state)) {
+            $state = ['code' => $state, 'expires' => time() + 300, 'attempts' => 0];
+        }
+        if (! is_array($state) || ! isset($state['code'])) {
+            return false;
+        }
+        if ((int) ($state['expires'] ?? 0) < time()) {
+            session()->forget($key);
+            return false;
+        }
+        if ((int) ($state['attempts'] ?? 0) >= 5) {
+            session()->forget($key);
+            return false;
+        }
+        if (! hash_equals((string) $state['code'], (string) $this->otp)) {
+            $state['attempts'] = (int) ($state['attempts'] ?? 0) + 1;
+            session()->put($key, $state);
+            return false;
+        }
+
+        return true;
     }
     public function NavigateLink(){
 
@@ -149,10 +211,8 @@ class Login extends Component
             'otp.required' => 'کد پیامک شده را وارد کنید.'
         ]);
 
-        $savedOtp = session()->get('login_otp_' . $this->identifier);
-
-        if (!$savedOtp || $this->otp !== $savedOtp) {
-            $this->addError('otp', 'کد تایید اشتباه است.');
+        if (! $this->otpIsValid()) {
+            $this->addError('otp', 'کد تایید اشتباه یا منقضی شده است.');
             return;
         }
 
@@ -164,6 +224,7 @@ class Login extends Component
             'role' => 'customer',
             'phone' => $formattedPhone,
             'password' => Hash::make($this->password),
+            'is_active' => 1,
         ]);
 
         session()->forget('login_otp_' . $this->identifier);

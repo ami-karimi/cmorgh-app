@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl" class="dark" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
+<html lang="fa" dir="rtl" class="dark">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,7 +20,7 @@
         ::selection { background: rgba(59,130,246,0.3); color: #fff; }
     </style>
 </head>
-<body class="ui-shell bg-[#080f1d] text-zinc-100 font-sans antialiased">
+<body class="ui-shell has-mobile-nav bg-[#080f1d] text-zinc-100 font-sans antialiased" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
 
 <a href="#main-content" class="ui-skip-link">رفتن به محتوای اصلی</a>
 <div class="flex h-[100dvh] w-full overflow-hidden">
@@ -131,12 +131,6 @@
         <!-- Top Header -->
         <header class="h-[72px] bg-[#111c2e]/90 backdrop-blur-md border-b border-[#243247] flex items-center justify-between px-4 lg:px-8 shrink-0 z-30">
 
-            <div class="flex items-center gap-3">
-                <button :aria-expanded="sidebarOpen" @click="sidebarOpen = true" class="p-2 rounded-xl text-zinc-400 hover:text-brand-400 hover:bg-[#0e1829] transition-colors lg:hidden focus:outline-none" aria-label="باز کردن منو">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-                </button>
-            </div>
-
             <div class="flex items-center gap-3 sm:gap-5 flex-1 justify-end">
 
                 <!-- Global Search Component -->
@@ -206,10 +200,13 @@
             <div class="max-w-[1400px] mx-auto z-10 relative">
                 {{ $slot }}
             </div>
+            <div class="m-nav-spacer" aria-hidden="true"></div>
         </main>
 
     </div>
 </div>
+
+<x-mobile.reseller-navigation />
 
 @livewireScripts
 <script src="{{url('js/chart.js')}}"></script>

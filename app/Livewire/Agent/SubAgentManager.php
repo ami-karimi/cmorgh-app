@@ -25,7 +25,6 @@ class SubAgentManager extends Component
     public $editingAgentId = null;
 
     public $name = '';
-    public $username = '';
     public $email = '';
     public $phone = '';
     public $password = '';
@@ -51,7 +50,7 @@ class SubAgentManager extends Component
      */
     public function openCreateModal()
     {
-        $this->reset(['editingAgentId', 'name', 'username', 'email', 'phone', 'password', 'is_active']);
+        $this->reset(['editingAgentId', 'name', 'email', 'phone', 'password', 'is_active']);
         $this->is_active = 1;
         $this->isModalOpen = true;
     }
@@ -65,7 +64,6 @@ class SubAgentManager extends Component
 
         $this->editingAgentId = $agent->id;
         $this->name = $agent->name;
-        $this->username = $agent->username;
         $this->email = $agent->email;
         $this->phone = $agent->phone;
         $this->is_active = $agent->is_active;
@@ -108,7 +106,6 @@ class SubAgentManager extends Component
             $data = [
                 'name'      => $this->name,
                 'phone'     => $this->phone,
-                'username'  => $this->phone,
                 'email'     => $this->email ?: strtolower($this->phone) . '@subagent.com',
                 'is_active' => $this->is_active,
             ];
@@ -123,7 +120,6 @@ class SubAgentManager extends Component
             User::create([
                 'name'      => $this->name,
                 'phone'     => $this->phone,
-                'username'  => $this->phone,
                 'email'     => $this->email ?: strtolower($this->phone) . '@subagent.com',
                 'password'  => Hash::make($this->password),
                 'role'      => 'sub_agent',
@@ -181,60 +177,39 @@ class SubAgentManager extends Component
 
         try {
             DB::transaction(function () {
-                $myUser = Auth::user();
-                $subAgent = User::where('creator', $myUser->id)->findOrFail($this->editingAgentId);
-                $amount = (float)$this->walletAmount;
+                $myUser = User::lockForUpdate()->findOrFail(Auth::id());
+                $subAgent = User::where('creator', $myUser->id)
+                    ->where('role', 'sub_agent')
+                    ->lockForUpdate()
+                    ->findOrFail($this->editingAgentId);
+                $amount = (int) $this->walletAmount;
 
+                // Manual balance adjustment is a reseller allowance. It must not
+                // debit/credit the upline agent's wallet; the agent is charged the
+                // wholesale price only when the sub-agent actually buys a plan.
                 if ($this->walletType === 'plus') {
-                    // بررسی موجودی نماینده برای شارژ زیرنماینده
-                    if ($myUser->balance < $amount) {
-                        throw new \Exception('موجودی کیف پول شما برای این شارژ کافی نیست!');
-                    }
-
-                    // ۱. شارژ زیرنماینده
                     Financial::create([
                         'creator'     => $myUser->id,
                         'for'         => $subAgent->id,
                         'type'        => 'plus',
                         'price'       => $amount,
-                        'description' => 'شارژ دریافتی از نماینده بالادست: ' . $myUser->name . ($this->walletDescription ? " ({$this->walletDescription})" : ''),
+                        'description' => 'افزایش موجودی زیرنماینده (' . $subAgent->name . ')' . ($this->walletDescription ? " ({$this->walletDescription})" : ''),
                         'approved'    => 1,
+                        'entry_kind'  => 'wallet_adjustment',
                     ]);
-
-                    // ۲. کسر از نماینده
-                    Financial::create([
-                        'creator'     => $myUser->id,
-                        'for'         => $myUser->id,
-                        'type'        => 'minus',
-                        'price'       => $amount,
-                        'description' => 'انتقال شارژ به زیرنماینده (' . $subAgent->name . ')' . ($this->walletDescription ? " ({$this->walletDescription})" : ''),
-                        'approved'    => 1,
-                    ]);
-
                 } else {
-                    // کسر از زیرنماینده ⬅️ برگشت به کیف پول نماینده
-                    if ($subAgent->balance < $amount) {
+                    if (Financial::lockedBalance($subAgent->id) < $amount) {
                         throw new \Exception('موجودی زیر‌نماینده کمتر از مبلغ درخواستی جهت کسر است!');
                     }
 
-                    // ۱. کسر از زیرنماینده
                     Financial::create([
                         'creator'     => $myUser->id,
                         'for'         => $subAgent->id,
                         'type'        => 'minus',
                         'price'       => $amount,
-                        'description' => 'کسر موجودی توسط نماینده بالادست: ' . $myUser->name . ($this->walletDescription ? " ({$this->walletDescription})" : ''),
+                        'description' => 'کسر موجودی زیرنماینده (' . $subAgent->name . ')' . ($this->walletDescription ? " ({$this->walletDescription})" : ''),
                         'approved'    => 1,
-                    ]);
-
-                    // ۲. افزودن به نماینده
-                    Financial::create([
-                        'creator'     => $myUser->id,
-                        'for'         => $myUser->id,
-                        'type'        => 'plus',
-                        'price'       => $amount,
-                        'description' => 'بازگشت وجه از زیرنماینده (' . $subAgent->name . ')' . ($this->walletDescription ? " ({$this->walletDescription})" : ''),
-                        'approved'    => 1,
+                        'entry_kind'  => 'wallet_adjustment',
                     ]);
                 }
             });
@@ -259,7 +234,6 @@ class SubAgentManager extends Component
         if ($this->search) {
             $query->where(function ($q) {
                 $q->where('name', 'like', '%' . $this->search . '%')
-                    ->orWhere('username', 'like', '%' . $this->search . '%')
                     ->orWhere('phone', 'like', '%' . $this->search . '%');
             });
         }

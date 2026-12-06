@@ -147,6 +147,28 @@ class MikrotikApiService
         return $out;
     }
 
+    /** Delete a PPP secret by name (used by the integrity checker). */
+    public function deleteUser(string $username): array
+    {
+        if (! $this->connected && ! ($this->connect()['ok'] ?? false)) {
+            return ['status' => false, 'message' => 'اتصال به روتر برقرار نشد.'];
+        }
+
+        $found = $this->bs_mkt_rest_api_get('/ppp/secret?name=' . rawurlencode($username));
+        if (! ($found['ok'] ?? false) || empty($found['data'])) {
+            return ['status' => false, 'message' => 'کاربر در روتر یافت نشد.'];
+        }
+
+        $id = $found['data'][0]['.id'] ?? null;
+        if (! $id) {
+            return ['status' => false, 'message' => 'شناسه کاربر در روتر یافت نشد.'];
+        }
+
+        $deleted = $this->bs_mkt_rest_api_del('/ppp/secret/' . rawurlencode((string) $id));
+
+        return ['status' => (bool) ($deleted['ok'] ?? false), 'message' => $deleted['ok'] ? 'حذف شد.' : ($deleted['error'] ?? 'خطای روتر')];
+    }
+
     public function getAllUsernames(): array
     {
         $users = $this->getAllUsers();

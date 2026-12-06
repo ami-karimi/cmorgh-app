@@ -34,7 +34,7 @@ class BotMenuService
             return;
         }
 
-        if (in_array($user->role, ['agent', 'subagent'])) {
+        if (in_array($user->role, ['agent', 'sub_agent'])) {
             self::showAgentMenu($bot, $firstName);
             return;
         }
@@ -65,6 +65,7 @@ class BotMenuService
                 KeyboardButton::make('🛒 سفارشات در انتظار')
             )
             ->addRow(
+                KeyboardButton::make('🌐 ورود به پنل مدیریت'),
                 KeyboardButton::make('🚪 خروج از حساب کاربری')
             );
 
@@ -92,6 +93,9 @@ class BotMenuService
             )
             ->addRow(
                 KeyboardButton::make('🔑 دریافت کد دعوت'),
+                KeyboardButton::make('🌐 ورود به پنل نمایندگی')
+            )
+            ->addRow(
                 KeyboardButton::make('🚪 خروج از حساب کاربری')
             );
 

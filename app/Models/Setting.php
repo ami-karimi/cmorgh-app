@@ -12,6 +12,10 @@ class Setting extends Model
 
     public $timestamps = false;
     public static function get($key, $default = null) {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('settings')) {
+            return $default;
+        }
+
         $cacheKey = 'site_setting_' . $key;
 
         // اطلاعات را برای همیشه (تا زمانی که تغییر نکرده) در کش نگه می‌دارد

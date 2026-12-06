@@ -6,6 +6,8 @@ use SergiX44\Nutgram\Conversations\Conversation;
 use SergiX44\Nutgram\Nutgram;
 use App\Models\User;
 use App\Models\Accounts;
+use App\Telegram\Services\BotAuth;
+use App\Services\PromotionService;
 use App\Services\VpnManagerService;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
@@ -13,6 +15,8 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 class CustomerRenewAccountConversation extends Conversation
 {
     public ?int $accountId = null;
+    public ?int $quotedTotal = null;
+    public ?int $promotionReference = null;
 
     /**
      * مرحله ۱: دریافت آیدی اکانت، نمایش فاکتور و درخواست تایید از کاربر
@@ -26,9 +30,9 @@ class CustomerRenewAccountConversation extends Conversation
         $this->accountId = (int) $id;
 
         $account = Accounts::find($this->accountId);
-        $user = User::where('telegram_id', $bot->userId())->first();
+        $user = BotAuth::requireUser($bot);
 
-        if (!$account || !$user) {
+        if (! $account || ! $user || ! $user->vpnAccounts()->whereKey($account->id)->exists()) {
             $bot->sendMessage("❌ اکانت یافت نشد یا شما دسترسی ندارید.");
             $this->end();
             return;
@@ -42,7 +46,11 @@ class CustomerRenewAccountConversation extends Conversation
             return;
         }
 
-        $price = $group->getSellingPriceFor($user->parentAgent)?? 0;
+        $base = (int) round($group->getSellingPriceFor($user->parentAgent) ?? $group->price ?? 0);
+        $quote = app(PromotionService::class)->quote($base, $user, $group->id, 'plan_discount');
+        $this->quotedTotal = (int) $quote['total'];
+        $this->promotionReference = app(PromotionService::class)->newReference();
+        $price = $this->quotedTotal;
         $groupName = $group->name ?? 'سرویس';
 
         $text = "🔄 <b>تایید تمدید سرویس</b>\n";
@@ -89,9 +97,9 @@ class CustomerRenewAccountConversation extends Conversation
             // اگر کاربر تمدید را تایید کرد
             if ($data === 'confirm_renew') {
                 $account = Accounts::find($this->accountId);
-                $user = User::where('telegram_id', $bot->userId())->first();
+                $user = BotAuth::requireUser($bot);
 
-                if (!$account || !$user) {
+                if (! $account || ! $user || ! $user->vpnAccounts()->whereKey($account->id)->exists()) {
                     $this->end();
                     return;
                 }
@@ -104,20 +112,31 @@ class CustomerRenewAccountConversation extends Conversation
                     return;
                 }
 
+                $base = (int) round($group->getSellingPriceFor($user->parentAgent) ?? $group->price ?? 0);
+                $quote = app(PromotionService::class)->quote($base, $user, $group->id, 'plan_discount');
+                $price = (int) $quote['total'];
+                $reference = $this->promotionReference ?: app(PromotionService::class)->newReference();
+
                 try {
                     $bot->editMessageText("⏳ <b>در حال ارتباط با سرور و تمدید اکانت...</b>", parse_mode: 'HTML');
+
+                    app(PromotionService::class)->reserve(
+                        $quote, $user, $group->id, 'plan_discount', $reference, now()->addMinutes(30)
+                    );
 
                     // 🔴 فراخوانی متد اصلی سیستم شما جهت تمدید
                     $result = VpnManagerService::rechargeAccount(
                         $account,
                         $group,
-                        true,      // payFromAgentWallet = false (کسر از نماینده نیست)
+                        true,      // payFromAgentWallet = true (هزینه عمده از زنجیره نمایندگان)
                         $user->id,  // executedByUserId = آیدی کاربر خریدار
-                        true        // payFromUserWallet = true (کسر از ولت خود کاربر)
+                        true,        // payFromUserWallet = true (کسر از ولت مالک اکانت)
+                        $price
                     );
 
                     // بررسی خروجی سرویس
                     if (isset($result['status']) && $result['status'] === true) {
+                        app(PromotionService::class)->redeem('plan_discount', $reference);
                         $account->refresh();
 
                         $expireDateText = "پس از اولین اتصال";
@@ -143,6 +162,7 @@ class CustomerRenewAccountConversation extends Conversation
 
                     } else {
                         // در صورت بروز خطا (مثلاً عدم موجودی، خطای ارتباط با سرور و...)
+                        app(PromotionService::class)->release('plan_discount', $reference);
                         $failMsg = "❌ <b>خطا در تمدید سرویس:</b>\n" . ($result['message'] ?? 'خطای ناشناخته در ارتباط با سرور');
 
                         $keyboard = InlineKeyboardMarkup::make()
@@ -153,6 +173,7 @@ class CustomerRenewAccountConversation extends Conversation
                     }
 
                 } catch (\Exception $e) {
+                    app(PromotionService::class)->release('plan_discount', $reference);
                     $failKeyboard = InlineKeyboardMarkup::make()
                         ->addRow(InlineKeyboardButton::make('🔙 بازگشت به سرویس', callback_data: "cust_show_service:{$account->id}"));
 

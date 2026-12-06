@@ -60,11 +60,11 @@ class GeneralMenuHandler
         }
 
         if (empty($text)) {
-            $bot->sendMessage('⚠️ لطفاً یک متن معتبر به عنوان نام کاربری ارسال کنید:');
+            $bot->sendMessage('⚠️ لطفاً ایمیل یا شماره موبایل خود را به صورت متن ارسال کنید:');
             return;
         }
 
-        // ذخیره نام کاربری در کلاس
+        // ذخیره شناسه ورود (ایمیل/موبایل) در کلاس
         $this->username = $text;
 
         $bot->sendMessage("🔑 حالا لطفاً <b>رمز عبور (Password)</b> خود را ارسال کنید:", parse_mode: 'HTML');
@@ -95,8 +95,8 @@ class GeneralMenuHandler
 
         $bot->sendMessage('⏳ در حال بررسی اطلاعات...');
 
-        // جستجوی کاربر بر اساس نام کاربری یا شماره تلفن
-        $user = User::where('username', $this->username)
+        // کاربران فقط با ایمیل یا شماره موبایل وارد می‌شوند.
+        $user = User::where('email', $this->username)
             ->orWhere('phone', $this->username)
             ->first();
 
@@ -113,7 +113,7 @@ class GeneralMenuHandler
             BotMenuService::showMainMenu($bot, $user);
 
         } else {
-            $bot->sendMessage("❌ <b>اطلاعات ورود اشتباه است!</b>\nنام کاربری یا رمز عبور یافت نشد.\n\nلطفاً مجدداً نام کاربری خود را ارسال کنید (یا برای لغو، دکمه انصراف را بزنید):", parse_mode: 'HTML');
+            $bot->sendMessage("❌ <b>اطلاعات ورود اشتباه است!</b>\nایمیل/شماره موبایل یا رمز عبور یافت نشد.\n\nلطفاً مجدداً ایمیل یا شماره موبایل خود را ارسال کنید (یا برای لغو، دکمه انصراف را بزنید):", parse_mode: 'HTML');
 
            $this->start($bot);
             return;

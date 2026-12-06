@@ -16,7 +16,7 @@
         .persian-datepicker-cheetah select { background: #27272a !important; color: white !important; border: none !important; }
     </style>
 </head>
-<body class="ui-shell bg-zinc-950 text-zinc-200 antialiased font-sans selection:bg-brand-500/30 selection:text-brand-200" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
+<body class="ui-shell has-mobile-nav bg-zinc-950 text-zinc-200 antialiased font-sans selection:bg-brand-500/30 selection:text-brand-200" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
 
 
 <a href="#main-content" class="ui-skip-link">رفتن به محتوای اصلی</a>
@@ -27,13 +27,15 @@
 
     <main id="main-content" tabindex="-1" class="ui-content flex-1 p-4 sm:p-6 lg:p-8"><div class="max-w-[1400px] mx-auto">
         {{ $slot }}
-    </div></main>
+    </div><div class="m-nav-spacer" aria-hidden="true"></div></main>
 
     <footer class="py-4 text-center border-t border-zinc-800/50 mt-auto">
         <p class="text-xs text-zinc-600 font-medium">© {{ date('Y') }} پنل مدیریت همراه سیمرغ. تمامی حقوق محفوظ است.</p>
     </footer>
 
 </div>
+
+<x-mobile.admin-navigation />
 
 @include('layouts.partials.ui-feedback')
 @livewireScripts

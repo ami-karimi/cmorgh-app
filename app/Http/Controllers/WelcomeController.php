@@ -19,7 +19,9 @@ class WelcomeController extends Controller
         $host = str_replace('www.', '', $host);
 
         // بررسی دامنه نماینده
-        $agent = User::where('custom_domain', $host)->where('domain_status', 'approved')->first();
+        $agent = \Illuminate\Support\Facades\Schema::hasTable('users')
+            ? User::where('custom_domain', $host)->where('domain_status', 'approved')->first()
+            : null;
 
         // اگر کاربر لاگین کرده بود، نماینده بالادستی او را در نظر می‌گیریم
         if (Auth::check() && Auth::user()->parentAgent) {
@@ -39,8 +41,14 @@ class WelcomeController extends Controller
                     'description' => $store->title ?? 'خرید امن و تحویل آنی سرویس',
                 ];
             } else {
-                // اگر نماینده بود اما فروشگاهش غیرفعال بود
-                abort(403, 'این فروشگاه در حال حاضر غیرفعال است.');
+                // نماینده فروشگاه فعال ندارد؛ فروشگاه اصلی سایت نمایش داده می‌شود.
+                $agent = null;
+                $storeData = [
+                    'brand_name' => setting('SITE_TITLE', 'همراه سیمرغ ایران'),
+                    'logo' => setting('SITE_LOGO'),
+                    'support_link' => setting('TELEGRAM_SUPPORT', '#'),
+                    'description' => setting('SITE_DESCRIPTION', 'پلتفرم جامع مدیریت و فروش سرویس اینترنت آزاد'),
+                ];
             }
         } else {
             // تنظیمات اصلی سایت (سیمرغ)
@@ -96,11 +104,8 @@ class WelcomeController extends Controller
     }
     */
 
-    public function convert(){
-       $list =  accountsBack::where('creator',14261)->get()->toArray();
-       foreach ($list as $acc){
-           Accounts::create($acc);
-       }
-    }
+    // Legacy /convert mass-import endpoint was removed; use a reviewed
+    // artisan import instead of a public GET route.
+
 
 }

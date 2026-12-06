@@ -7,6 +7,8 @@ use SergiX44\Nutgram\Nutgram;
 use App\Models\User;
 use App\Models\Financial;
 use App\Models\AgentBankAccount;
+use App\Support\AttachmentPath;
+use App\Telegram\Services\BotAuth;
 use App\Telegram\Services\BotMenuService;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardMarkup;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\KeyboardButton;
@@ -24,7 +26,11 @@ class CustomerSubmitReceiptConversation extends Conversation
      */
     public function start(Nutgram $bot)
     {
-        $user = User::where('telegram_id', $bot->userId())->first();
+        $user = BotAuth::requireUser($bot);
+        if (! $user) {
+            $this->end();
+            return;
+        }
 
         $this->uplineId = $user->creator;
         if (!$this->uplineId) {
@@ -94,7 +100,7 @@ class CustomerSubmitReceiptConversation extends Conversation
         $amountFromCaption = preg_replace('/\D/', '', $caption); // استخراج فقط اعداد از کپشن
 
         // اگر عددی بزرگتر از 1000 تومان تو کپشن بود، همون رو به عنوان مبلغ در نظر بگیر و تموم!
-        if (!empty($amountFromCaption) && $amountFromCaption >= 1000) {
+        if (!empty($amountFromCaption) && $amountFromCaption >= 1000 && $amountFromCaption <= 100000000) {
             $this->finalizeReceipt($bot, $amountFromCaption);
             return;
         }
@@ -118,8 +124,8 @@ class CustomerSubmitReceiptConversation extends Conversation
 
         $amount = preg_replace('/\D/', '', $text);
 
-        if (empty($amount) || $amount < 1000) {
-            $bot->sendMessage('⚠️ مبلغ نامعتبر است. لطفاً فقط یک عدد معتبر (حداقل 1000 تومان) وارد کنید:');
+        if (empty($amount) || $amount < 1000 || $amount > 100000000) {
+            $bot->sendMessage('⚠️ مبلغ نامعتبر است. عددی بین ۱٫۰۰۰ تا ۱۰۰٫۰۰۰٫۰۰۰ تومان وارد کنید:');
             return;
         }
 
@@ -131,8 +137,13 @@ class CustomerSubmitReceiptConversation extends Conversation
      */
     private function finalizeReceipt(Nutgram $bot, $amount)
     {
-        $user = User::where('telegram_id', $bot->userId())->first();
+        $user = BotAuth::requireUser($bot);
+        if (! $user) {
+            $this->end();
+            return;
+        }
 
+        $amount = (int) $amount;
         $financial = Financial::create([
             'creator' => $user->id,
             'for' => $user->id,
@@ -155,7 +166,7 @@ class CustomerSubmitReceiptConversation extends Conversation
     {
         $upline = User::find($user->creator);
 
-        $userName = $user->name . " (@" . ($user->username ?? 'بدون_یوزرنیم') . ")";
+        $userName = $user->name . " (@" . ($user->phone ?? $user->email ?? 'بدون_شناسه') . ")";
         $agentName = $upline ? $upline->name : 'مشتری مستقیم (بدون نماینده)';
         $amountFormatted = number_format($amount);
         $jalaliDate = \Morilog\Jalali\Jalalian::forge($financial->created_at)->format('Y/m/d - H:i');
@@ -173,23 +184,28 @@ class CustomerSubmitReceiptConversation extends Conversation
                 InlineKeyboardButton::make('❌ رد فیش', callback_data: "admin_handle_receipt:{$financial->id}:reject")
             );
 
-        $photoPath = public_path('storage/attachments/' . $financial->attachment);
+        $photoPath = AttachmentPath::diskPath($financial->attachment);
 
-        if ($upline && $upline->telegram_id) {
-            try { $bot->sendPhoto(InputFile::make($photoPath), caption: $caption, chat_id: $upline->telegram_id, parse_mode: 'HTML', reply_markup: $keyboard); } catch (\Exception $e) {}
-        }
-
+        // Only admin/manager approve; never send approval buttons to the upline agent.
         $admins = User::whereIn('role', ['admin', 'manager'])->whereNotNull('telegram_id')->get();
         foreach ($admins as $admin) {
-            try { $bot->sendPhoto(InputFile::make($photoPath), caption: $caption, chat_id: $admin->telegram_id, parse_mode: 'HTML', reply_markup: $keyboard); } catch (\Exception $e) {}
+            try {
+                if ($photoPath && is_file($photoPath)) {
+                    $bot->sendPhoto(InputFile::make($photoPath), caption: $caption, chat_id: $admin->telegram_id, parse_mode: 'HTML', reply_markup: $keyboard);
+                } else {
+                    $bot->sendMessage($caption . "\n⚠️ تصویر فیش در سرور یافت نشد.", chat_id: $admin->telegram_id, parse_mode: 'HTML', reply_markup: $keyboard);
+                }
+            } catch (\Exception $e) {}
         }
     }
 
     public function cancel(Nutgram $bot)
     {
         $bot->sendMessage('❌ عملیات ثبت فیش لغو شد.');
-        $user = User::where('telegram_id', $bot->userId())->first();
-        BotMenuService::showCustomerMenu($bot, $user, $bot->user()->name ?? 'کاربر');
+        $user = BotAuth::user($bot);
+        if ($user) {
+            BotMenuService::showCustomerMenu($bot, $user, $bot->user()->name ?? 'کاربر');
+        }
         $this->end();
     }
 }

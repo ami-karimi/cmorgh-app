@@ -73,7 +73,7 @@ class BackupStorageService
 
         if ($driver === 'ftp') {
             $config['passive'] = true;
-            $config['ssl'] = false;
+            $config['ssl'] = (bool) config('backup.ftp.storage_ssl', true);
             $config['ignorePassiveAddress'] = true;
         }
 

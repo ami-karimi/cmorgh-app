@@ -58,11 +58,14 @@ class AgentAccountActionHandler
      */
     private function hasAccess(?User $agent, ?Accounts $account): bool
     {
-        if (!$agent || !$account) return false;
-        if (!$account || ($account->creatorUser && $account->creatorUser->parentAgent && $account->creatorUser->parentAgent->id !== $agent->id )) {
-            return true;
+        if (! $agent || ! $account) {
+            return false;
         }
 
-        return false;
+        if (! in_array($agent->role, ['agent', 'sub_agent', 'admin', 'manager'], true)) {
+            return false;
+        }
+
+        return \App\Telegram\Services\BotAuth::canAccessAccount($agent, $account);
     }
 }

@@ -47,18 +47,20 @@ class AdminFinancialManager extends Component
     public function updatingTypeFilter() { $this->resetPage(); }
 
     // انتخاب کاربر هدف از لیست جستجو
-    public function selectForUser($id, $name, $phone)
+    public function selectForUser($id, $name = null, $phone = null)
     {
-        $this->for = $id;
-        $this->selectedForUserName = $name . ($phone ? ' (' . $phone . ')' : '');
+        $user = User::findOrFail($id);
+        $this->for = $user->id;
+        $this->selectedForUserName = $user->name . ($user->phone ? ' (' . $user->phone . ')' : '');
         $this->searchForUser = '';
     }
 
     // انتخاب ایجادکننده از لیست جستجو
-    public function selectCreatorUser($id, $name, $role)
+    public function selectCreatorUser($id, $name = null, $role = null)
     {
-        $this->creator = $id;
-        $this->selectedCreatorUserName = $name . ' (' . $role . ')';
+        $creator = User::whereIn('role', ['admin', 'manager', 'agent', 'sub_agent'])->findOrFail($id);
+        $this->creator = $creator->id;
+        $this->selectedCreatorUserName = $creator->name . ' (' . $creator->role . ')';
         $this->searchCreatorUser = '';
     }
 
@@ -105,6 +107,7 @@ class AdminFinancialManager extends Component
     public function approveTransaction($id)
     {
         $trx = Financial::findOrFail($id);
+        $this->auditLedger($trx, 'approve_financial', ['approved' => $trx->approved], ['approved' => 1]);
         $trx->update(['approved' => 1]);
         $this->isReceiptModalOpen = false;
         session()->flash('message', 'تراکنش تایید شد.');
@@ -113,6 +116,7 @@ class AdminFinancialManager extends Component
     public function rejectTransaction($id)
     {
         $trx = Financial::findOrFail($id);
+        $this->auditLedger($trx, 'reject_financial', ['approved' => $trx->approved], ['approved' => 2]);
         $trx->update(['approved' => 2]);
         $this->isReceiptModalOpen = false;
         session()->flash('error', 'تراکنش رد شد.');
@@ -121,13 +125,13 @@ class AdminFinancialManager extends Component
     public function save()
     {
         $this->validate([
-            'creator' => 'required|numeric',
-            'for' => 'required|numeric',
+            'creator' => 'required|integer|exists:users,id',
+            'for' => 'required|integer|exists:users,id',
             'type' => 'required|in:plus,minus,plus_amn,minus_amn',
-            'price' => 'required|numeric|min:0',
+            'price' => 'required|integer|min:0|max:100000000000',
             'approved' => 'required|in:0,1,2',
             'description' => 'nullable|string|max:255',
-            'attachment' => 'nullable|file|max:5120',
+            'attachment' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
         ], [
             'creator.required' => 'تعیین ایجادکننده الزامی است.',
             'for.required' => 'تعیین کاربر هدف (صاحب کیف پول) الزامی است.',
@@ -149,7 +153,8 @@ class AdminFinancialManager extends Component
             'attachment' => $attachmentPath,
         ];
 
-        Financial::updateOrCreate(['id' => $this->trxId], $data);
+        $trx = Financial::updateOrCreate(['id' => $this->trxId], $data);
+        $this->auditLedger($trx, $this->trxId ? 'update_financial' : 'create_financial', [], $data);
 
         session()->flash('message', $this->trxId ? 'اطلاعات تراکنش با موفقیت ویرایش شد.' : 'تراکنش جدید ثبت شد.');
         $this->resetForm();
@@ -158,11 +163,29 @@ class AdminFinancialManager extends Component
     public function delete($id)
     {
         $trx = Financial::findOrFail($id);
+        if ((int) $trx->approved !== 0) {
+            session()->flash('error', 'تراکنش تأییدشده قابل حذف نیست؛ برای اصلاح، تراکنش معکوس ثبت کنید.');
+            return;
+        }
+        $this->auditLedger($trx, 'delete_financial', ['approved' => $trx->approved, 'price' => $trx->price], []);
         if ($trx->attachment && Storage::disk('public')->exists($trx->attachment)) {
             Storage::disk('public')->delete($trx->attachment);
         }
         $trx->delete();
         session()->flash('message', 'تراکنش مورد نظر حذف گردید.');
+    }
+
+    private function auditLedger(Financial $trx, string $action, array $old, array $new): void
+    {
+        \App\Models\AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => $action,
+            'entity' => 'financial',
+            'entity_id' => $trx->id,
+            'old_value' => $old,
+            'new_value' => $new,
+            'ip' => request()->ip(),
+        ]);
     }
 
     public function resetForm()

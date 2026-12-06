@@ -317,7 +317,7 @@ class ManagerEdit extends Component
 
         $transactions =$this->manager->financials()
             ->when($this->trxType, function ($query) { $query->where('type',$this->trxType); })
-            ->when($this->trxSearch, function ($query) { $query->where('description', 'like', '\%' .$this->trxSearch . '%'); })
+            ->when($this->trxSearch, function ($query) { $query->where('description', 'like', '%' . $this->trxSearch . '%'); })
             ->latest()
             ->paginate(5, pageName: 'trxPage');
 

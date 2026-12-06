@@ -11,11 +11,16 @@ use App\Models\UserAccounts; // اضافه کردن مدل مربوطه
 
 class ImportOldUsers extends Command
 {
-    protected $signature = 'users:import';
-    protected $description = 'Import 12k users from Accounts table to Users table';
+    protected $signature = 'users:import {--force : Confirm the destructive import}';
+    protected $description = 'Import 12k users from Accounts table to Users table (dangerous)';
 
     public function handle()
     {
+        if (! $this->option('force')) {
+            $this->error('This command deletes accounts/users. Re-run with --force after a verified backup.');
+            return self::FAILURE;
+        }
+
         $this->info("Starting the import process... This might take a few minutes.");
 
         // استفاده از Transaction برای جلوگیری از به هم ریختگی دیتابیس

@@ -18,6 +18,7 @@ use App\Telegram\Conversations\RegisterConversation;
 use App\Telegram\Conversations\CustomerOrderServiceConversation;
 use App\Telegram\Conversations\CustomerRenewAccountConversation;
 use App\Telegram\Handlers\AgentHandler;
+use App\Telegram\Handlers\PanelLoginHandler;
 
 /** @var SergiX44\Nutgram\Nutgram $bot */
 
@@ -47,9 +48,10 @@ $bot->onText('📞 ارتباط با پشتیبان', function (Nutgram $bot) {
     $bot->sendMessage("📞 <b>پشتیبانی:</b>\nلطفاً پیام خود را به آیدی @YourSupportID ارسال کنید.", parse_mode: 'HTML');
 });
 
-$bot->onText('🌐 ورود به پنل کاربری', function (Nutgram $bot) {
-    $bot->sendMessage("🌐 <b>پنل کاربری:</b>\nجهت ورود به پنل وب‌سایت روی لینک زیر کلیک کنید:\nhttps://yourwebsite.com/login", parse_mode: 'HTML');
-});
+$bot->onText('🌐 ورود به پنل کاربری', PanelLoginHandler::class);
+$bot->onText('🌐 ورود به پنل مدیریت', PanelLoginHandler::class);
+$bot->onText('🌐 ورود به پنل نمایندگی', PanelLoginHandler::class);
+$bot->onCallbackQueryData('panel_login', PanelLoginHandler::class);
 
 $bot->onText('🛍 سفارش سرویس جدید', CustomerOrderServiceConversation::class);
 
@@ -72,9 +74,7 @@ $bot->onCallbackQueryData('admin_recharge_acc:{id}', [AdminAccountActionHandler:
 // ==========================================
 $bot->onCallbackQueryData('admin_receipts', [AdminReceiptReviewHandler::class, 'startReview']);
 $bot->onCallbackQueryData('admin_handle_receipt:{id}:{action}', [AdminReceiptReviewHandler::class, 'handle']);
-// (نکته: دکمه‌های تایید سریع از روی کارت که قبلا ساختیم)
-$bot->onCallbackQueryData('admin_approve_receipt:{id}', [AdminReceiptHandler::class, 'approve']);
-$bot->onCallbackQueryData('admin_reject_receipt:{id}', [AdminReceiptHandler::class, 'reject']);
+// دکمه‌های تأیید سریع حذف شدند؛ هر دو از admin_handle_receipt استفاده می‌کنند.
 
 // ==========================================
 // ۵. مدیریت نمایندگان (Agent)

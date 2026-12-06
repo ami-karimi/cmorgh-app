@@ -12,6 +12,7 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardMarkup;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\KeyboardButton;
 use App\Services\AccountProvisioningService;
+use App\Services\PromotionService;
 use Illuminate\Support\Facades\DB;
 
 class CustomerOrderServiceConversation extends Conversation
@@ -114,7 +115,9 @@ class CustomerOrderServiceConversation extends Conversation
 
         $inlineKeyboard = InlineKeyboardMarkup::make();
         foreach ($groups as $group) {
-            $price = number_format($group->getSellingPriceFor($user->parentAgent) ?? 0);
+            $base = (int) round($group->getSellingPriceFor($user->parentAgent) ?? $group->price ?? 0);
+            $quote = app(PromotionService::class)->quote($base, $user, $group->id, 'plan_discount');
+            $price = number_format($quote['total']);
             $name = $group->name ?? 'سرویس';
 
             $inlineKeyboard->addRow(
@@ -178,7 +181,10 @@ class CustomerOrderServiceConversation extends Conversation
             return;
         }
 
-        $price = number_format($group->price ?? 0);
+        $user = User::where('telegram_id', $bot->userId())->first();
+        $base = (int) round($group->getSellingPriceFor($user?->parentAgent) ?? $group->price ?? 0);
+        $quote = app(PromotionService::class)->quote($base, $user, $group->id, 'plan_discount');
+        $price = number_format($quote['total']);
         $name = $group->name ?? 'سرویس';
 
         $text = "🛒 <b>تایید نهایی سفارش</b>\n";
@@ -243,7 +249,10 @@ class CustomerOrderServiceConversation extends Conversation
             return;
         }
 
-        $price = $group->getSellingPriceFor($user->parentAgent) ?? 0;
+        $base = (int) round($group->getSellingPriceFor($user->parentAgent) ?? $group->price ?? 0);
+        $quote = app(PromotionService::class)->quote($base, $user, $group->id, 'plan_discount');
+        $price = (int) $quote['total'];
+        $promotionReference = app(PromotionService::class)->newReference();
 
         if ($user->balance < $price) {
             $text = "❌ <b>موجودی کیف پول شما کافی نیست!</b>\n";
@@ -267,7 +276,10 @@ class CustomerOrderServiceConversation extends Conversation
         try {
             $bot->editMessageText("⏳ <b>در حال کسر مبلغ از ولت و صدور اتوماتیک سرویس...</b>", parse_mode: 'HTML');
 
-            DB::transaction(function () use ($user, $group, $price) {
+            DB::transaction(function () use ($user, $group, $quote, $price, $promotionReference) {
+                app(PromotionService::class)->reserve(
+                    $quote, $user, $group->id, 'plan_discount', $promotionReference, now()->addMinutes(30)
+                );
 
                 $accService = new AccountProvisioningService();
                 $phone = $user->phone ?? '09' . rand(100000000, 999999999);
@@ -279,15 +291,16 @@ class CustomerOrderServiceConversation extends Conversation
                     $preparedData['configData'],
                     $user->id,
                     true,
-                    true
+                    true,
+                    $price
                 );
 
                 if (is_array($create) && isset($create['status']) && $create['status'] === false) {
                     throw new \Exception($create['message'] ?? 'خطا در ارتباط با سرور صدور اکانت.');
                 }
-
-
             });
+
+            app(PromotionService::class)->redeem('plan_discount', $promotionReference);
 
             $successKeyboard = InlineKeyboardMarkup::make()
                 ->addRow(InlineKeyboardButton::make('⚙️ مشاهده و مدیریت سرویس‌ها', callback_data: 'cust_services_list'))
@@ -296,6 +309,7 @@ class CustomerOrderServiceConversation extends Conversation
             $bot->editMessageText("🎉 <b>خرید با موفقیت انجام شد!</b>\n\nسرویس شما صادر شد. جهت دریافت لینک اتصال به بخش مدیریت سرویس‌ها مراجعه کنید.", parse_mode: 'HTML', reply_markup: $successKeyboard);
 
         } catch (\Exception $e) {
+            app(PromotionService::class)->release('plan_discount', $promotionReference);
             $failKeyboard = InlineKeyboardMarkup::make()
                 ->addRow(InlineKeyboardButton::make('🔙 بازگشت به لیست پکیج‌ها', callback_data: 'back_to_packages'));
 

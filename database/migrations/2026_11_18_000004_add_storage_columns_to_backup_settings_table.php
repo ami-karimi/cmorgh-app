@@ -8,33 +8,31 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('backup_settings', function (Blueprint $table) {
-            $table->string('storage_driver')->default('sftp')->after('notify_on_success');
-            $table->string('storage_host')->nullable()->after('storage_driver');
-            $table->unsignedInteger('storage_port')->nullable()->after('storage_host');
-            $table->string('storage_username')->nullable()->after('storage_port');
-            $table->text('storage_password')->nullable()->after('storage_username');
-            $table->text('storage_private_key')->nullable()->after('storage_password');
-            $table->string('storage_root')->nullable()->after('storage_private_key');
-            $table->string('storage_folder_root')->nullable()->after('storage_root');
-            $table->unsignedInteger('storage_timeout')->default(120)->after('storage_folder_root');
-        });
+        if (! Schema::hasTable('backup_settings')) {
+            return;
+        }
+
+        $columns = [
+            'storage_driver' => fn (Blueprint $table) => $table->string('storage_driver')->default('sftp')->after('notify_on_success'),
+            'storage_host' => fn (Blueprint $table) => $table->string('storage_host')->nullable()->after('storage_driver'),
+            'storage_port' => fn (Blueprint $table) => $table->unsignedInteger('storage_port')->nullable()->after('storage_host'),
+            'storage_username' => fn (Blueprint $table) => $table->string('storage_username')->nullable()->after('storage_port'),
+            'storage_password' => fn (Blueprint $table) => $table->text('storage_password')->nullable()->after('storage_username'),
+            'storage_private_key' => fn (Blueprint $table) => $table->text('storage_private_key')->nullable()->after('storage_password'),
+            'storage_root' => fn (Blueprint $table) => $table->string('storage_root')->nullable()->after('storage_private_key'),
+            'storage_folder_root' => fn (Blueprint $table) => $table->string('storage_folder_root')->nullable()->after('storage_root'),
+            'storage_timeout' => fn (Blueprint $table) => $table->unsignedInteger('storage_timeout')->default(120)->after('storage_folder_root'),
+        ];
+
+        foreach ($columns as $column => $callback) {
+            if (! Schema::hasColumn('backup_settings', $column)) {
+                Schema::table('backup_settings', $callback);
+            }
+        }
     }
 
     public function down(): void
     {
-        Schema::table('backup_settings', function (Blueprint $table) {
-            $table->dropColumn([
-                'storage_driver',
-                'storage_host',
-                'storage_port',
-                'storage_username',
-                'storage_password',
-                'storage_private_key',
-                'storage_root',
-                'storage_folder_root',
-                'storage_timeout',
-            ]);
-        });
+        // Additive columns; not dropped automatically.
     }
 };

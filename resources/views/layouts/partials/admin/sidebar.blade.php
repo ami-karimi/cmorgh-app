@@ -2,7 +2,7 @@
     $failedBackupsCount = cache()->remember(
          'failed_backups_count',
          120,
-         fn () => \App\Models\Backup::where('status', 'failed')->count()
+         fn () => \Illuminate\Support\Facades\Schema::hasTable('backups') ? \App\Models\Backup::where('status', 'failed')->count() : 0
      );
      // Match detail/create pages to exactly one menu entry.
      $adminMenuGroups = [
@@ -26,6 +26,7 @@
              ['label' => 'تعرفه‌های شارژ', 'route' => 'admin.charge.list', 'match' => ['admin.charge.*']],
              ['label' => 'وضعیت سرورها', 'route' => 'admin.system.monitor', 'match' => ['admin.system.monitor']],
              ['label' => 'بررسی سیستم', 'route' => 'admin.system.check', 'match' => ['admin.system.check']],
+             ['label' => 'تنظیمات اعلان‌ها', 'route' => 'admin.notifications.settings', 'match' => ['admin.notifications.*']],
              ['label' => 'زیرساخت DNS Game', 'route' => 'admin.dns.infrastructure', 'match' => ['admin.dns.*']],
          ]],
          ['id' => 'content', 'label' => 'محتوا و پشتیبانی', 'icon' => 'ticket', 'items' => [

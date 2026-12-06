@@ -66,7 +66,7 @@
                                         {{ mb_substr($user->name ?? 'U', 0, 1) }}
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">{{ $user->name ?: $user->username }}</p>
+                                        <p class="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">{{ $user->name ?: ($user->phone ?? $user->email) }}</p>
                                         <p class="text-[10px] text-zinc-500 font-mono-digit mt-0.5 truncate">{{ $user->phone ?? $user->email }}</p>
                                     </div>
                                 </a>

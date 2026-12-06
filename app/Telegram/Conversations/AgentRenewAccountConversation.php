@@ -8,6 +8,7 @@ use App\Models\Accounts;
 use App\Models\User;
 use App\Models\Group;
 use App\Models\Financial;
+use App\Telegram\Services\BotAuth;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use Illuminate\Support\Facades\DB;
@@ -86,9 +87,15 @@ class AgentRenewAccountConversation extends Conversation
         $this->groupId = str_replace('renew_grp_', '', $data);
         $bot->answerCallbackQuery();
 
-        $agent = User::where('telegram_id', $bot->userId())->first();
+        $agent = BotAuth::user($bot);
         $account = Accounts::find($this->accountId);
-        $group = Group::find($this->groupId);
+        $group = Group::where('is_enabled', 1)->find($this->groupId);
+
+        if (! $this->hasAccess($agent, $account) || ! $group) {
+            $bot->answerCallbackQuery(text: '❌ دسترسی یا پکیج معتبر نیست.', show_alert: true);
+            $this->end();
+            return;
+        }
 
         $finalPrice = method_exists($group, 'getFinalPriceFor') ? $group->getFinalPriceFor($agent) : $group->price;
 
@@ -143,9 +150,15 @@ class AgentRenewAccountConversation extends Conversation
             $bot->answerCallbackQuery();
             $bot->editMessageText("⏳ در حال ارتباط با سرور و تمدید اکانت...");
 
-            $agent = User::where('telegram_id', $bot->userId())->first();
+            $agent = BotAuth::user($bot);
             $account = Accounts::find($this->accountId);
-            $group = Group::find($this->groupId);
+            $group = Group::where('is_enabled', 1)->find($this->groupId);
+
+            if (! $this->hasAccess($agent, $account) || ! $group) {
+                $bot->editMessageText('❌ دسترسی یا پکیج معتبر نیست.');
+                $this->end();
+                return;
+            }
 
             $result = \App\Services\VpnManagerService::rechargeAccount(
                 $account,
@@ -196,10 +209,12 @@ class AgentRenewAccountConversation extends Conversation
      */
     private function hasAccess(?User $agent, ?Accounts $account): bool
     {
-        if (!$agent || !$account) return false;
-        if ($account->creatorUser && $account->creatorUser->creator == $agent->id) {
-            return true;
+        if (! $agent || ! $account) {
+            return false;
         }
-        return false;
+        if (! in_array($agent->role, ['agent', 'sub_agent', 'admin', 'manager'], true)) {
+            return false;
+        }
+        return BotAuth::canAccessAccount($agent, $account);
     }
 }

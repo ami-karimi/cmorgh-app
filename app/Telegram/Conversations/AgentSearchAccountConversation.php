@@ -6,6 +6,7 @@ use SergiX44\Nutgram\Conversations\Conversation;
 use SergiX44\Nutgram\Nutgram;
 use App\Models\Accounts;
 use App\Models\User;
+use App\Telegram\Services\BotAuth;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use Morilog\Jalali\Jalalian;
@@ -14,6 +15,11 @@ class AgentSearchAccountConversation extends Conversation
 {
     public function start(Nutgram $bot)
     {
+        if (! BotAuth::requireRole($bot, ['agent', 'sub_agent'])) {
+            $this->end();
+            return;
+        }
+
         $keyboard = InlineKeyboardMarkup::make()
             ->addRow(
                 InlineKeyboardButton::make('🔙 بازگشت به منو', callback_data: 'back_to_admin_menu')
@@ -32,13 +38,10 @@ class AgentSearchAccountConversation extends Conversation
             return;
         }
 
-        $agent = User::where('telegram_id', $bot->userId())->first();
+        $agent = BotAuth::user($bot);
         $account = Accounts::where('username', $username)->first();
 
-        // 🔴 بررسی وجود اکانت و مالکیت آن (نماینده فقط اکانت خودش را ببیند)
-        // فرض بر این است که یوزری که اکانت بهش متصل است، توسط این نماینده ساخته شده
-        // اگر ساختار دیتابیس شما متفاوت است، این شرط را متناسب با آن تغییر دهید
-        if (!$account || ($account->creatorUser && $account->creatorUser->parentAgent && $account->creatorUser->parentAgent->id !== $agent->id )) {
+        if (! $agent || ! $account || ! BotAuth::canAccessAccount($agent, $account)) {
             $keyboard = InlineKeyboardMarkup::make()
                 ->addRow(
                     InlineKeyboardButton::make('🔄 جستجوی مجدد', callback_data: 'agent_manage_acc'),

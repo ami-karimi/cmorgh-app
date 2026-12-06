@@ -17,6 +17,9 @@
         </div>
     </template>
 
+    <x-mobile.quick-actions role="customer" />
+
+    @if($view !== 'services')
     {{-- ==================== ANNOUNCEMENTS ==================== --}}
     @if($announcements->count() > 0)
         <div class="space-y-3">
@@ -226,17 +229,68 @@
         </div>
     @endif
 
+    {{-- ==================== RECENT ORDERS ==================== --}}
+    @if($recentOrders->count() > 0)
+        <div>
+            <div class="mb-4 flex items-end justify-between gap-2">
+                <div>
+                    <h2 class="text-lg font-black tracking-tight text-zinc-900 dark:text-white">سفارش‌های اخیر</h2>
+                    <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">آخرین خریدها و وضعیت پرداخت</p>
+                </div>
+                <a href="{{ route('customer.orders') }}" wire:navigate class="text-[11px] font-bold text-brand-600 dark:text-brand-300">همه سفارش‌ها ←</a>
+            </div>
+            <div class="grid gap-2.5">
+                @foreach($recentOrders as $order)
+                    <a href="{{ route('customer.orders') }}" wire:navigate class="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-sm transition hover:border-brand-300 dark:border-zinc-800 dark:bg-[#111c2e] dark:hover:border-brand-500/40">
+                        <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-brand-500/10 text-brand-600 dark:text-brand-300">
+                            <x-ui.icon name="bag" />
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <strong class="block truncate text-xs font-black text-zinc-900 dark:text-white">{{ $order->group->name ?? 'سفارش سرویس' }}</strong>
+                            <small class="mt-0.5 block text-[10px] text-zinc-500">#{{ $order->id }} · {{ jdate($order->created_at)->format('Y/m/d') }}</small>
+                        </span>
+                        <span class="flex-none text-left">
+                            <strong class="block text-[11px] font-black text-zinc-900 dark:text-white">{{ number_format($order->price) }} <small class="text-[9px] font-normal text-zinc-500">تومان</small></strong>
+                            <small class="mt-0.5 block text-[10px] font-bold {{ $order->status === 'approved' ? 'text-emerald-500' : ($order->status === 'rejected' ? 'text-rose-500' : 'text-amber-500') }}">{{ $order->status_label }}</small>
+                        </span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    @endif {{-- home view --}}
+
     {{-- ==================== SERVICES ==================== --}}
     <div>
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
             <div>
                 <h2 class="text-lg font-black text-zinc-900 dark:text-white tracking-tight">سرویس‌های من</h2>
-                <p class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">مدیریت و مشاهده وضعیت سرویس‌های اینترنت</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">{{ $view === 'services' ? 'جستجو، فیلتر و مدیریت سریع سرویس‌ها' : 'مدیریت و مشاهده وضعیت سرویس‌های اینترنت' }}</p>
             </div>
             <span class="text-xs font-bold text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-800 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 shrink-0">
-                {{ $accountsData->count() }} سرویس
+                @if($view === 'services' && $filteredAccounts->count() !== $accountsData->count())
+                    {{ $filteredAccounts->count() }} از {{ $accountsData->count() }} سرویس
+                @else
+                    {{ $accountsData->count() }} سرویس
+                @endif
             </span>
         </div>
+
+        @if($view === 'services' && $accountsData->count() > 0)
+            <div class="mb-5 rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-[#111c2e]">
+                <label class="relative block">
+                    <span class="sr-only">جستجوی سرویس</span>
+                    <x-ui.icon name="search" class="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                    <input wire:model.live.debounce.300ms="serviceSearch" type="search" placeholder="جستجوی نام کاربری سرویس..." class="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-3 pe-10 ps-4 text-sm font-medium text-zinc-900 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-white">
+                </label>
+                <div class="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="فیلتر سرویس‌ها">
+                    @foreach(['all' => 'همه', 'active' => 'فعال', 'expired' => 'منقضی', 'wireguard' => 'WireGuard', 'v2ray' => 'V2Ray', 'l2tp' => 'L2TP / OpenVPN'] as $key => $label)
+                        <button type="button" wire:click="setServiceFilter('{{ $key }}')" class="flex-none rounded-xl border px-3 py-2 text-[11px] font-bold transition {{ $serviceFilter === $key ? 'border-brand-500 bg-brand-500 text-white shadow-sm shadow-brand-500/20' : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-brand-300 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300' }}">{{ $label }}</button>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         @if($accountsData->count() === 0)
             {{-- Empty State --}}
@@ -250,10 +304,19 @@
                     مشاهده فروشگاه
                 </a>
             </div>
+        @elseif($filteredAccounts->count() === 0)
+            <div class="rounded-[1.25rem] border border-dashed border-zinc-300 bg-white p-10 text-center dark:border-zinc-800 dark:bg-[#111c2e]">
+                <span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-zinc-100 text-zinc-400 dark:bg-zinc-800/70">
+                    <x-ui.icon name="search" />
+                </span>
+                <h3 class="mt-4 text-base font-black text-zinc-900 dark:text-white">سرویسی با این فیلتر پیدا نشد</h3>
+                <p class="mt-2 text-xs font-medium text-zinc-500">عبارت جستجو یا فیلتر را تغییر دهید.</p>
+                <button type="button" wire:click="$set('serviceSearch', ''); $set('serviceFilter', 'all')" class="mt-4 rounded-xl bg-brand-500 px-4 py-2.5 text-xs font-bold text-white">نمایش همه سرویس‌ها</button>
+            </div>
         @else
             {{-- Services Grid --}}
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                @foreach($accountsData as $accountData)
+                @foreach($filteredAccounts as $accountData)
                     @php
                         $acc = $accountData['account'];
                         $usedGb = $accountData['used_gb'];
@@ -465,6 +528,7 @@
         @endif
     </div>
 
+    @if($view !== 'services')
     {{-- ==================== TRANSACTIONS ==================== --}}
     <div id="transactions" class="pt-6">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
@@ -558,6 +622,8 @@
             @endforelse
         </div>
     </div>
+
+    @endif {{-- transactions: home only --}}
 
     {{-- ==================== MODALS ==================== --}}
 

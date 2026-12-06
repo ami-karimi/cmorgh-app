@@ -4,6 +4,8 @@ namespace App\Telegram\Handlers;
 use SergiX44\Nutgram\Nutgram;
 use App\Models\User;
 use App\Models\Financial;
+use App\Telegram\Services\BotAuth;
+use Illuminate\Support\Facades\Storage;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use Morilog\Jalali\Jalalian;
@@ -12,6 +14,10 @@ class AdminReceiptHandler
 {
     public function startReview(Nutgram $bot)
     {
+        if (! BotAuth::requireRole($bot, ['admin', 'manager'])) {
+            return;
+        }
+
         if ($bot->isCallbackQuery()) {
             try {
                 $bot->answerCallbackQuery();
@@ -39,6 +45,10 @@ class AdminReceiptHandler
 
     public function handle(Nutgram $bot, $id, $action)
     {
+        // فقط یک پیاده‌سازی مجاز وجود دارد؛ نسخه قدیمی حفظ سازگاری است.
+        (new \App\Telegram\Handlers\AdminReceiptReviewHandler())->handle($bot, $id, $action);
+        return;
+
         // این متد همیشه از دکمه شیشه‌ای (تایید/رد زیر عکس فیش) صدا زده میشه
         if ($bot->isCallbackQuery()) {
             try {
@@ -104,7 +114,7 @@ class AdminReceiptHandler
     private function showReceiptToAdmin(Nutgram $bot, Financial $receipt)
     {
         $user = User::find($receipt->for);
-        $userName = $user ? $user->name . " (@" . ($user->username ?? 'بدون_یوزرنیم') . ")" : 'کاربر نامشخص';
+        $userName = $user ? $user->name . " (@" . ($user->phone ?? $user->email ?? 'بدون_شناسه') . ")" : 'کاربر نامشخص';
         $amount = number_format($receipt->price);
         $jalaliDate = Jalalian::forge($receipt->created_at)->format('Y/m/d - H:i');
 
@@ -118,7 +128,7 @@ class AdminReceiptHandler
                 InlineKeyboardButton::make('❌ رد فیش', callback_data: "admin_handle_receipt:{$receipt->id}:reject")
             )->addRow(InlineKeyboardButton::make('🏠 انصراف و بازگشت به منو', callback_data: 'back_to_admin_menu'));
 
-        $filePath = public_path('storage/attachments/' . $receipt->attachment);
+        $filePath = \App\Support\AttachmentPath::diskPath($receipt->attachment);
 
         if (file_exists($filePath)) {
             $bot->sendPhoto(\SergiX44\Nutgram\Telegram\Types\Internal\InputFile::make($filePath), caption: $caption, parse_mode: 'HTML', reply_markup: $keyboard);

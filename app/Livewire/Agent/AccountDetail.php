@@ -52,13 +52,9 @@ class AccountDetail extends Component
     {
         $currentAgentId = Auth::id();
 
-        // بررسی امنیت دسترسی نماینده به اکانت
-        $subAgentIds = User::where('creator', $currentAgentId)->pluck('id')->toArray();
-        $allowedCreators = array_merge([$currentAgentId], $subAgentIds);
-
+        // شامل نماینده، زیرنماینده‌ها و مشتریان همان‌ها
         $this->account = Accounts::findOrFail($id);
-
-        if (!in_array($this->account->creator, $allowedCreators)) {
+        if (! in_array((int) $this->account->creator, $this->allowedUserIds(), true)) {
             abort(403, 'شما دسترسی غیرمجاز دارید. این اکانت متعلق به شبکه فروش شما نیست.');
         }
 
@@ -70,6 +66,17 @@ class AccountDetail extends Component
             }
             $this->activeTab = 'wg_configs';
         }
+    }
+
+    private function allowedUserIds(): array
+    {
+        $agentId = (int) Auth::id();
+        $directIds = User::where('creator', $agentId)->pluck('id')->map(fn ($id) => (int) $id)->toArray();
+        $secondLevel = $directIds
+            ? User::whereIn('creator', $directIds)->pluck('id')->map(fn ($id) => (int) $id)->toArray()
+            : [];
+
+        return array_values(array_unique(array_merge([$agentId], $directIds, $secondLevel)));
     }
 
     public function toggleStatus()
@@ -96,7 +103,7 @@ class AccountDetail extends Component
             'selectedGroupId' => 'required|exists:groups,id',
         ]);
 
-        $group = Group::findOrFail($this->selectedGroupId);
+        $group = Group::where('is_enabled', 1)->findOrFail($this->selectedGroupId);
 
         // فراخوانی سرویس مالی یکپارچه تمدید
         $result = VpnManagerService::rechargeAccount(
@@ -138,28 +145,30 @@ class AccountDetail extends Component
         $this->isEditModalOpen = true;
     }
 
-    public function selectCustomer($id, $name, $phone)
+    public function selectCustomer($id, $name = null, $phone = null)
     {
-        $this->assigned_user_id = $id;
-        $this->selectedCustomerName = $name . ' (' . ($phone ?? 'بدون شماره') . ')';
+        // Name/phone come from the client; ignore them and resolve from the DB.
+        $customer = User::whereIn('id', $this->allowedUserIds())
+            ->where('role', 'customer')
+            ->findOrFail($id);
+
+        $this->assigned_user_id = $customer->id;
+        $this->selectedCustomerName = $customer->name . ' (' . ($customer->phone ?? 'بدون شماره') . ')';
         $this->searchCustomer = '';
     }
 
     public function save()
     {
         $this->validate([
-            'username'    => 'required|string|unique:accounts,username,' . $this->account->id,
-            'password'    => 'required|string',
+            'username'    => 'required|string|max:20|alpha_dash|unique:accounts,username,' . $this->account->id,
+            'password'    => 'required|string|max:255',
             'name'        => 'nullable|string',
             'phonenumber' => 'nullable|string',
             'creator'     => 'required|exists:users,id',
             'multi_login' => 'nullable|numeric|min:1',
         ]);
 
-        $subAgentIds = User::where('creator', Auth::id())->pluck('id')->toArray();
-        $allowedCreators = array_merge([Auth::id()], $subAgentIds);
-
-        if (!in_array($this->creator, $allowedCreators)) {
+        if (! in_array((int) $this->creator, $this->allowedUserIds(), true)) {
             $this->addError('creator', 'شما فقط می‌توانید اکانت را به زیرمجموعه‌های خود منتقل کنید.');
             return;
         }
@@ -176,7 +185,10 @@ class AccountDetail extends Component
 
         // ذخیره/ارتباط تک‌کاربره در جدول واسط user_accounts با متد sync
         if ($this->assigned_user_id) {
-            $this->account->users()->sync([$this->assigned_user_id]);
+            $assigned = User::whereIn('id', $this->allowedUserIds())
+                ->where('role', 'customer')
+                ->findOrFail($this->assigned_user_id);
+            $this->account->users()->sync([$assigned->id]);
         } else {
             $this->account->users()->detach();
         }
@@ -190,7 +202,25 @@ class AccountDetail extends Component
     // ----------------------------------------------------
     public function toggleWgConfig($configId)
     {
-        session()->flash('message', 'وضعیت کانفیگ تغییر کرد.');
+        $wgUser = WireGuardUsers::where('id', $configId)
+            ->where('user_id', $this->account->id)
+            ->firstOrFail();
+        $server = Nas::find($wgUser->server_id);
+        if (! $server) {
+            session()->flash('error', 'سرور این کانفیگ یافت نشد.');
+            return;
+        }
+
+        $enable = ! $wgUser->is_enabled;
+        $result = (new \App\Services\WireguardService($server))
+            ->toggleClientStatus($wgUser->public_key, $enable);
+
+        if ($result['status']) {
+            $wgUser->update(['is_enabled' => $enable ? 1 : 0]);
+            session()->flash('message', $enable ? 'کانفیگ فعال شد.' : 'کانفیگ غیرفعال شد.');
+        } else {
+            session()->flash('error', $result['message'] ?? 'خطا در ارتباط با سرور.');
+        }
     }
 
     public function rebuildWgConfig($configId): void
@@ -241,7 +271,21 @@ class AccountDetail extends Component
 
     public function killSession($radacctid)
     {
-        session()->flash('message', 'دستور قطع اتصال به سرور ارسال شد.');
+        $username = $this->account->username;
+        $updated = DB::table('radacct')
+            ->where('radacctid', $radacctid)
+            ->where('username', $username)
+            ->whereNull('acctstoptime')
+            ->update([
+                'acctstoptime' => now(),
+                'acctupdatetime' => now(),
+                'acctterminatecause' => 'Agent-Kill',
+            ]);
+
+        session()->flash(
+            $updated ? 'message' : 'error',
+            $updated ? 'نشست انتخاب‌شده قطع شد.' : 'نشست یافت نشد یا قبلاً بسته شده است.'
+        );
     }
 
     public function render()
@@ -340,28 +384,36 @@ class AccountDetail extends Component
             $data['wgConfigs'] = WireGuardUsers::where('user_id', $this->account->id)->get();
             $data['allWgServers'] = Nas::where('is_enabled', 1)->supportsProtocol('wireguard')->get();
         } else {
-            $data['activeSessions'] = Radacct::where('username', $this->account->username)
-                ->whereNull('acctstoptime')
-                ->get();
+            $data['activeSessions'] = $this->activeTab === 'active_sessions'
+                ? Radacct::where('username', $this->account->username)
+                    ->whereNull('acctstoptime')
+                    ->orderByDesc('acctstarttime')
+                    ->take(50)
+                    ->get()
+                : collect();
 
-            $data['sessionHistory'] = Radacct::where('username', $this->account->username)
-                ->whereNotNull('acctstoptime')
-                ->latest('acctstarttime')
-                ->take(20)
-                ->get();
+            $data['sessionHistory'] = $this->activeTab === 'session_history'
+                ? Radacct::where('username', $this->account->username)
+                    ->whereNotNull('acctstoptime')
+                    ->orderByDesc('acctstarttime')
+                    ->take(20)
+                    ->get()
+                : collect();
 
             $data['todayConnections'] = Radacct::where('username', $this->account->username)
-                ->whereDate('acctstarttime', Carbon::today())
+                ->whereBetween('acctstarttime', [Carbon::today(), Carbon::tomorrow()])
                 ->count();
 
             $data['totalConnections'] = Radacct::where('username', $this->account->username)->count();
 
-            $lastSession = Radacct::where('username', $this->account->username)->latest('acctstarttime')->first();
+            $lastSession = Radacct::where('username', $this->account->username)->orderByDesc('acctstarttime')->first();
             $data['lastServerIp'] = $lastSession ? $lastSession->nasipaddress : '-';
             $lastNas = Nas::where('ipaddress', $data['lastServerIp'])->first();
             $data['lastServerName'] = $lastNas ? $lastNas->name : 'نامشخص';
             $data['lastOnlineFormatted'] = $lastSession ? \Morilog\Jalali\Jalalian::fromCarbon(Carbon::parse($lastSession->acctstarttime))->format('Y/m/d H:i') : '-';
-            $data['loginLogs'] = DB::table('radpostauth')->where('username', $this->account->username)->latest('id')->take(20)->get();
+            $data['loginLogs'] = $this->activeTab === 'login_logs'
+                ? DB::table('radpostauth')->where('username', $this->account->username)->orderByDesc('id')->take(20)->get()
+                : collect();
         }
 
         return view('livewire.agent.account-detail', $data);

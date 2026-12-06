@@ -5,8 +5,9 @@ namespace App\Telegram\Handlers;
 use SergiX44\Nutgram\Nutgram;
 use App\Models\User;
 use App\Models\StoreOrder;
-use App\Services\AccountProvisioningService;
-use Illuminate\Support\Facades\DB;
+use App\Services\StoreCheckoutService;
+use App\Telegram\Services\BotAuth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
@@ -20,6 +21,10 @@ class AdminStoreOrderHandler
      */
     public function startReview(Nutgram $bot)
     {
+        if (! BotAuth::requireRole($bot, ['admin', 'manager'])) {
+            return;
+        }
+
         // دریافت قدیمی‌ترین سفارش در انتظار (وضعیت pending)
         $order = StoreOrder::with(['user', 'agent', 'group'])->where('status', 'pending')->oldest()->first();
 
@@ -40,6 +45,11 @@ class AdminStoreOrderHandler
      */
     public function handle(Nutgram $bot, $id, $action)
     {
+        $admin = BotAuth::requireRole($bot, ['admin', 'manager']);
+        if (! $admin) {
+            return;
+        }
+
         $order = StoreOrder::with(['user', 'group'])->find($id);
 
         if (!$order || $order->status !== 'pending') {
@@ -49,78 +59,58 @@ class AdminStoreOrderHandler
         }
 
         if ($action === 'approve') {
-            $this->approveOrder($bot, $order);
+            $this->approveOrder($bot, $order, $admin);
         } else {
-            $this->rejectOrder($bot, $order);
+            $this->rejectOrder($bot, $order, $admin);
         }
     }
 
     /**
      * منطق تایید سفارش و صدور اکانت (دقیقاً مشابه متد approveOrder در Livewire)
      */
-    private function approveOrder(Nutgram $bot, StoreOrder $order)
+    private function approveOrder(Nutgram $bot, StoreOrder $order, \App\Models\User $admin): void
     {
+        if ($order->payment_method !== 'receipt') {
+            $bot->answerCallbackQuery(text: 'این سفارش پرداخت بانکی است؛ از صفحه تأیید شارژ استفاده کنید.', show_alert: true);
+            return;
+        }
+
         try {
-            $bot->answerCallbackQuery(text: '⏳ در حال صدور اکانت و ارتباط با سرور...');
+            $bot->answerCallbackQuery(text: '⏳ در حال تأیید پرداخت و صدور اکانت...');
+            // Canonical path: verifies the receipt order, writes the ledger, captures
+            // the exact order price, redeems the promotion and triggers fulfillment.
+            app(StoreCheckoutService::class)->approveReceipt($order->id, $admin);
+            $order->refresh();
 
-            DB::transaction(function () use ($order) {
-                $user = $order->user;
-                $group = $order->group;
+            if (! $order->account_id || $order->status !== 'approved') {
+                $reason = $order->fulfillment_error ? ' علت: ' . $order->fulfillment_error : '';
+                $bot->sendMessage("⚠️ <b>پرداخت تأیید شد، اما صدور کامل نشد.</b>{$reason}\nدوباره پرداخت نکنید؛ از جزئیات سفارش پیگیری کنید.", parse_mode: 'HTML');
+            } else {
+                $bot->sendMessage("✅ <b>سفارش تأیید و اکانت صادر شد.</b>", parse_mode: 'HTML');
+            }
 
-                // انتساب کاربر به نماینده (اگر سفارشی از سمت نماینده ثبت شده باشد)
-                if ($order->agent_id && $user->creator != $order->agent_id) {
-                    $user->creator = $order->agent_id;
-                    $user->save();
-                }
-
-                $accService = new AccountProvisioningService();
-
-                // آماده‌سازی داده‌های اکانت
-                $preparedData = $accService->prepareAccountData($group, $user, $order->phone);
-
-                // صدور اکانت روی سرور و دیتابیس
-                $create = $accService->createFullAccount(
-                    $preparedData['userData'],
-                    $preparedData['configData'],
-                    $user->id,
-                    true,
-                    false
-                );
-
-                if (is_array($create) && isset($create['status']) && $create['status'] === false) {
-                    throw new \Exception($create['message'] ?? 'خطایی در صدور اکانت رخ داد.');
-                }
-
-                // به‌روزرسانی وضعیت سفارش
-                $order->update([
-                    'status' => 'approved',
-                    'account_id' => $create->id ?? null
-                ]);
-            });
-
-            // پیام موفقیت به ادمین و رفتن به سفارش بعدی
-            $bot->sendMessage("✅ <b>سفارش با موفقیت تایید و اکانت صادر شد.</b>", parse_mode: 'HTML');
-
-
-            if ($order->user->telegram_id) {
+            if ($order->user?->telegram_id) {
                 $bot->sendMessage("🎉 <b>سفارش شما تایید شد!</b>\nاکانت شما با موفقیت ساخته شد. جهت مشاهده اطلاعات به بخش اکانت‌های من مراجعه کنید.", chat_id: $order->user->telegram_id, parse_mode: 'HTML');
             }
 
-
             $this->checkNextOrder($bot);
-
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("خطا در تایید سفارش تلگرام: " . $e->getMessage());
-            $bot->sendMessage("❌ <b>خطا در پردازش سفارش:</b>\n" . $e->getMessage(), parse_mode: 'HTML');
+            $bot->sendMessage("❌ <b>خطا در پردازش سفارش:</b>\n" . e($e->getMessage()), parse_mode: 'HTML');
         }
     }
 
     /**
      * منطق رد سفارش
      */
-    private function rejectOrder(Nutgram $bot, StoreOrder $order)
+    private function rejectOrder(Nutgram $bot, StoreOrder $order, \App\Models\User $admin): void
     {
-        $order->update(['status' => 'rejected']);
+        if ($order->payment_method !== 'receipt') {
+            $bot->answerCallbackQuery(text: 'این سفارش پرداخت بانکی است و با این دکمه رد نمی‌شود.', show_alert: true);
+            return;
+        }
+
+        app(StoreCheckoutService::class)->rejectReceipt($order->id, $admin);
         $bot->answerCallbackQuery(text: '❌ سفارش با موفقیت رد شد.');
 
         $bot->sendMessage("❌ <b>سفارش رد شد.</b>", parse_mode: 'HTML');
@@ -177,10 +167,10 @@ class AdminStoreOrderHandler
 
         // اگر سفارش دارای تصویر فیش واریزی (attachment/receipt) بود:
         // (نام فیلد را بر اساس دیتابیس خود تنظیم کنید، مثلا receipt_file یا attachment)
-        $receiptField = $order->attachment ?? $order->receipt_file ?? null;
+        $receiptField = $order->receipt_image;
+        $filePath = $receiptField ? Storage::disk('public')->path(ltrim($receiptField, '/')) : null;
 
-        if ($receiptField && file_exists(storage_path('app/public/' . $receiptField))) {
-            $filePath = storage_path('app/public/' . $receiptField);
+        if ($filePath && file_exists($filePath)) {
             $bot->sendPhoto(InputFile::make($filePath), caption: $caption, parse_mode: 'HTML', reply_markup: $keyboard);
         } else {
             // اگر فایلی نداشت فقط متن را می‌فرستیم

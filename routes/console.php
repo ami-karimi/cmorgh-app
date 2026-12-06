@@ -18,26 +18,35 @@ Artisan::command('inspire', function () {
 Schedule::command('vpn:sync-wg-usage')
     ->everyFiveMinutes()
     ->withoutOverlapping()
+    ->onOneServer()
     ->appendOutputTo(storage_path('logs/wireguard_sync.log'));
 
-Schedule::command('orders:fulfill-paid')->everyMinute()->withoutOverlapping();
+Schedule::command('orders:fulfill-paid')->everyMinute()->withoutOverlapping()->onOneServer();
+
+Schedule::command('backups:dispatch-due')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
 
 
 Schedule::command('bank:sync-payment')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 
 
 Schedule::command('vpn:sync-radius-usage')
     ->everyMinute()
     ->withoutOverlapping()
+    ->onOneServer()
     ->appendOutputTo(storage_path('logs/radius_sync.log'));
 
 
 Schedule::command('vpn:clear-radius')
     ->everySixHours()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 
 Schedule::call(function () {
@@ -74,4 +83,4 @@ Schedule::job(new CleanupOldBackupsJob)
     ->onOneServer();
 
 
-Schedule::command('vpn:disable-expired')->dailyAt('00:00');
+Schedule::command('vpn:disable-expired')->dailyAt('00:00')->onOneServer();

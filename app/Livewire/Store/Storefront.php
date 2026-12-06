@@ -32,9 +32,12 @@ class Storefront extends Component
         $host = preg_replace('/^www\./', '', request()->getHost());
         $agent = User::where('custom_domain', $host)->where('domain_status', 'approved')->first();
         if (auth()->check()) { $agent = auth()->user()->parentAgent; }
+        $store = null;
         if ($agent && in_array($agent->role, ['agent','sub_agent'], true)) {
             $store = AgentStore::where('user_id', $agent->id)->where('is_active', 1)->first();
-            abort_unless($store, 403, 'این فروشگاه غیرفعال است.');
+        }
+
+        if ($agent && $store) {
             $this->sellerId = $agent->id;
             $this->storeData = ['brand_name'=>$agent->brand_name ?: 'فروشگاه VPN', 'logo'=>$agent->brand_logo ? asset('storage/'.$agent->brand_logo) : null,
                 'support_link'=>$store->support_id, 'description'=>$store->title ?: 'خرید و تحویل سرویس'];

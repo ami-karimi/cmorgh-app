@@ -88,6 +88,9 @@ return [
     'ftp' => [
         'enabled' => (bool) env('MIKROTIK_FTP_ENABLED', true),
 
+        // Transport used by the backup download host (not the router).
+        'storage_ssl' => (bool) env('BACKUP_FTP_SSL', false),
+
         'port' => (int) env('MIKROTIK_FTP_PORT', 6044),
 
         'passive' => (bool) env('MIKROTIK_FTP_PASSIVE', true),

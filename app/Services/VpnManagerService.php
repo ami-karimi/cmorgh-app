@@ -35,15 +35,16 @@ class VpnManagerService
                 default => true,
             };
 
-            if (!$serverSuccess) {
+            if (! $serverSuccess) {
                 Log::warning("تغییر وضعیت روی سرور برای اکانت {$account->username} با شکست مواجه شد.");
+                return false;
             }
 
             $account->is_enabled = $newStatus ? 1 : 0;
             $account->save();
 
             $statusText = $newStatus ? 'فعال' : 'غیرفعال';
-            $operatorName = auth()->check() ? auth()->user()->name ?? auth()->user()->username : 'سیستم/کرون‌جاب';
+            $operatorName = auth()->check() ? auth()->user()->name ?? auth()->user()->phone ?? auth()->user()->email : 'سیستم/کرون‌جاب';
 
             $logContent = "اکانت {$account->username} توسط {$operatorName} {$statusText} شد.";
 
@@ -125,7 +126,7 @@ class VpnManagerService
         };
     }
 
-    public static function rechargeAccount(Accounts $account, Group $group, bool $payFromAgentWallet = false, ?int $executedByUserId = null, $payFromUserWallet = true)
+    public static function rechargeAccount(Accounts $account, Group $group, bool $payFromAgentWallet = false, ?int $executedByUserId = null, $payFromUserWallet = true, ?int $customerPriceOverride = null)
     {
         try {
             DB::beginTransaction();
@@ -133,7 +134,7 @@ class VpnManagerService
             $executorId = $executedByUserId ?? auth()->id();
 
             if ($payFromAgentWallet && $account->creator > 0) {
-                $paymentResult = self::processCascadePayment($account, $group, $executorId, $payFromUserWallet);
+                $paymentResult = self::processCascadePayment($account, $group, $executorId, $payFromUserWallet, $customerPriceOverride);
                 if (!$paymentResult['status']) {
                     DB::rollBack();
                     return $paymentResult;
@@ -201,6 +202,8 @@ class VpnManagerService
             $account->expire_date = $expireDate;
 
             $account->first_login = null;
+            $account->expire_set = (int) ($group->first_login ? 0 : 1);
+            $account->expired = 0;
             $account->multi_login = $group->multi_login;
             $account->is_enabled  = 1;
             $account->limited     = 0;
@@ -233,14 +236,16 @@ class VpnManagerService
         Accounts $account,
         Group    $group,
         int      $executorId,
-        bool     $payFromUserWallet = true
+        bool     $payFromUserWallet = true,
+        ?int     $customerPriceOverride = null
     ): array
     {
 
         // -------------------------------------------------------------
-        // ۰. بررسی کیف پول مشتری/کاربر (در صورتی که تیک زده شده باشد)
+        // ۰. کیف پول مشتری و زنجیره نمایندگان
         // -------------------------------------------------------------
         $customerToDeduct = null;
+        $customer = null;
         if ($payFromUserWallet) {
             $customer = $account->customer;
 
@@ -252,24 +257,17 @@ class VpnManagerService
             }
 
             $creatorUser = User::find($customer->creator);
-            $customerPrice = $group->price; // قیمت پیش‌فرض سیستم (اگر سازنده ادمین باشد)
+            $customerPrice = $group->price;
 
-            // اگر سازنده اکانت یک نماینده/مدیر فروش است (ادمین کل نیست)
             if ($creatorUser && !in_array($creatorUser->role, ['admin', 'manager'])) {
-
-
                 $agentSellPrice = $group->getSellingPriceFor($creatorUser);
-
                 if (!is_null($agentSellPrice)) {
                     $customerPrice = $agentSellPrice;
                 }
             }
 
-            if ($customer->balance < $customerPrice) {
-                return [
-                    'status' => false,
-                    'message' => "موجودی کیف پول مشتری ({$customer->name}) کافی نیست. (موجودی: " . number_format($customer->balance) . " تومان | نیاز: " . number_format($customerPrice) . " تومان)"
-                ];
+            if ($customerPriceOverride !== null) {
+                $customerPrice = max(0, $customerPriceOverride);
             }
 
             $customerToDeduct = [
@@ -278,39 +276,53 @@ class VpnManagerService
             ];
         }
 
-        // -------------------------------------------------------------
-        // ۱. بررسی و جمع‌آوری نمایندگان بالادستی (کسر قیمت عمده از نماینده)
-        // -------------------------------------------------------------
         $agentsChain = [];
         if ($account->creator > 0) {
             $currentAgent = User::find($account->creator);
+            $guard = 0;
 
-            while ($currentAgent) {
+            while ($currentAgent && $guard++ < 10) {
                 if (!in_array($currentAgent->role, ['customer', 'user'])) {
-                    // دریافت قیمت خرید (عمده) برای این نماینده
-                    $price = $group->getFinalPriceFor($currentAgent);
-
                     $agentsChain[] = [
                         'agent' => $currentAgent,
-                        'price' => $price,
-                        'balance' => $currentAgent->balance
+                        'price' => $group->getFinalPriceFor($currentAgent),
                     ];
+                }
+
+                if ((int) $currentAgent->creator === (int) $currentAgent->id) {
+                    break;
                 }
                 $currentAgent = $currentAgent->parentAgent;
             }
+        }
 
-            // بررسی موجودی تمام نمایندگان
-            foreach ($agentsChain as $item) {
-                $agent = $item['agent'];
-                $price = $item['price'];
-                $balance = $item['balance'];
+        // Lock every wallet in a deterministic order before reading balances.
+        $lockIds = array_values(array_filter(array_unique(array_merge(
+            [$customer?->id],
+            array_map(fn ($item) => $item['agent']->id, $agentsChain)
+        ))));
+        sort($lockIds);
+        if ($lockIds) {
+            User::whereIn('id', $lockIds)->orderBy('id')->lockForUpdate()->get();
+        }
 
-                if ($balance < $price) {
-                    return [
-                        'status' => false,
-                        'message' => "موجودی کیف پول نماینده ({$agent->name}) برای تمدید/ایجاد این بسته کافی نیست. (موجودی: " . number_format($balance) . " تومان | نیاز: " . number_format($price) . " تومان)"
-                    ];
-                }
+        if ($customerToDeduct) {
+            $balance = Financial::lockedBalance($customerToDeduct['user']->id);
+            if ($balance < $customerToDeduct['price']) {
+                return [
+                    'status' => false,
+                    'message' => "موجودی کیف پول مشتری ({$customerToDeduct['user']->name}) کافی نیست. (موجودی: " . number_format($balance) . " تومان | نیاز: " . number_format($customerToDeduct['price']) . " تومان)"
+                ];
+            }
+        }
+
+        foreach ($agentsChain as $item) {
+            $balance = Financial::lockedBalance($item['agent']->id);
+            if ($balance < $item['price']) {
+                return [
+                    'status' => false,
+                    'message' => "موجودی کیف پول نماینده ({$item['agent']->name}) برای تمدید/ایجاد این بسته کافی نیست. (موجودی: " . number_format($balance) . " تومان | نیاز: " . number_format($item['price']) . " تومان)"
+                ];
             }
         }
 
@@ -481,16 +493,14 @@ class VpnManagerService
             $wgUser->public_key = $newData['client_public_key'];
             $wgUser->profile_name = $newData['config_file'];
 
-            if (isset($wgUser->private_key)) {
-                $wgUser->private_key = $newData['client_private_key'];
-            }
+            $wgUser->client_private_key = $newData['client_private_key'];
 
             $wgUser->save();
 
             // ==========================================
             // مرحله ۴: ثبت لاگ
             // ==========================================
-            $operatorName = auth()->check() ? (auth()->user()->name ?? auth()->user()->username) : 'سیستم';
+            $operatorName = auth()->check() ? (auth()->user()->name ?? auth()->user()->phone ?? auth()->user()->email) : 'سیستم';
             $oldServerName = $oldServer->name ?? "سرور قبلی";
             $newServerName = $newServer->name ?? "سرور جدید";
 
@@ -623,7 +633,7 @@ class VpnManagerService
         }
 
 
-        $operatorName = auth()->check() ? (auth()->user()->name ?? auth()->user()->username) : 'سیستم';
+        $operatorName = auth()->check() ? (auth()->user()->name ?? auth()->user()->phone ?? auth()->user()->email) : 'سیستم';
         $logMsg = "اکانت {$account->username} حذف شد.";
 
         if ($deleteUserAlso) {

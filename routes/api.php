@@ -3,7 +3,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Webhook\MessagesController;
 
 
-Route::post('/message', [MessagesController::class, 'get'])->name('message');
+Route::post('/message', [MessagesController::class, 'get'])->middleware('throttle:30,1')->name('message');
 
 
 Route::prefix('v2')->name('pc.')->group(function () {
@@ -15,12 +15,13 @@ Route::prefix('v2')->name('pc.')->group(function () {
         Route::get('accounts', [\App\Http\Controllers\Pc\AccountsController::class, 'accounts'])->name('accounts');
         Route::get('user', [\App\Http\Controllers\Pc\AuthController::class, 'user'])->name('user');
         Route::get('servers', [\App\Http\Controllers\Pc\ServersListController::class, 'index'])->name('servers');
+        Route::post('logout', [\App\Http\Controllers\Pc\AuthController::class, 'logout'])->name('logout');
     });
 
 });
 
 
-Route::prefix('mobile')->group(function () {
+Route::prefix('mobile')->middleware('throttle:30,1')->group(function () {
     Route::post('/sign-in', [\App\Http\Controllers\Mobile\AuthController::class, 'sign_in'])->name('sign_in');
     Route::post('/config', [\App\Http\Controllers\Mobile\AuthController::class, 'is_valid_token'])->name('is_valid_token');
     Route::post('/servers', [\App\Http\Controllers\Mobile\AuthController::class, 'get_servers'])->name('get_servers');

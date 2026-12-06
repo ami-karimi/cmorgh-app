@@ -14,6 +14,26 @@ class MessagesController extends Controller
 
     public function get(Request $request)
     {
+        $expected = (string) config('bank-payments.webhook_token');
+
+        /*
+        // The endpoint must be closed until the operator configures the shared secret.
+        if ($expected === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'دریافت پیام بانکی پیکربندی نشده است.',
+            ], 503);
+        }
+
+
+        $provided = $request->bearerToken() ?: $request->header('X-Bank-Token');
+        if (! is_string($provided) || $provided === '' || ! hash_equals($expected, $provided)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'توکن وب‌هوک معتبر نیست.',
+            ], 401);
+        }
+        */
 
         try {
             $data = $request->validate(['message' => 'required|string|max:10000']);

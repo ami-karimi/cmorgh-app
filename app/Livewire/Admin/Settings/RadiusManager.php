@@ -52,6 +52,12 @@ class RadiusManager extends Component
 
     public function confirmAction()
     {
+        if (! in_array($this->action, ['start', 'stop', 'restart', 'reload'], true)) {
+            $this->showConfirmModal = false;
+            $this->action = '';
+            return;
+        }
+
         $this->performAction($this->action);
         $this->showConfirmModal = false;
         $this->action = '';

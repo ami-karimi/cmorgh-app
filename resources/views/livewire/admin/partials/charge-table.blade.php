@@ -24,7 +24,7 @@
                     <td class="p-3 font-mono text-[#F8FAFC]">#{{ $request->id }}</td>
                     <td class="p-3">
                         <div class="font-bold text-[#F8FAFC]">{{ $request->user?->name ?? 'نامشخص' }}</div>
-                        <div class="text-[10px] text-[#94A3B8]">@ {{ $request->user?->username ?? '' }}</div>
+                        <div class="text-[10px] text-[#94A3B8]">@ {{ $request->user?->phone ?? $request->user?->email ?? '' }}</div>
                     </td>
                     <td class="p-3 font-mono font-bold text-[#F8FAFC]">{{ number_format($request->requested_amount) }}</td>
                     <td class="p-3 font-mono font-bold text-[#F59E0B]">{{ number_format($request->payable_amount / 10) }}</td>

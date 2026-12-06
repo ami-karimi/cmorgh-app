@@ -31,7 +31,7 @@ class WireGuardIntegrityChecker extends SystemHealthChecker
         }
 
         try {
-            $wgUser = WireGuardUsers::where('profile_name', $username)->first();
+            $wgUser = WireGuardUsers::where('profile_name', $username)->where('server_id', $serverId)->first();
             if (!$wgUser) {
                 return ['status' => false, 'message' => "کانفیگ برای {$username} یافت نشد."];
             }
@@ -626,7 +626,7 @@ class WireGuardIntegrityChecker extends SystemHealthChecker
         }
 
         try {
-            $wgUser = WireGuardUsers::where('profile_name', $username)->first();
+            $wgUser = WireGuardUsers::where('profile_name', $username)->where('server_id', $serverId)->first();
             if (!$wgUser) {
                 return ['status' => false, 'message' => "کانفیگ برای {$username} یافت نشد."];
             }
@@ -678,9 +678,8 @@ class WireGuardIntegrityChecker extends SystemHealthChecker
     public function deleteOrphan(int $serverId, string $username): array
     {
         $server = Nas::find($serverId);
-        if (!$server) {
-            WireGuardUsers::where('profile_name', $username)->delete();
-            $this->closeOpenIssues($username, auth()->id());
+        if (! $server) {
+            // Do not delete records when the server itself is unknown.
             return ['status' => false, 'message' => "سرور با ID {$serverId} یافت نشد."];
         }
 
@@ -689,7 +688,7 @@ class WireGuardIntegrityChecker extends SystemHealthChecker
 
         try {
             // ۱. پیدا کردن رکورد WireGuardUsers (اگر وجود داشته باشد)
-            $wgUser = WireGuardUsers::where('profile_name', $username)->first();
+            $wgUser = WireGuardUsers::where('profile_name', $username)->where('server_id', $serverId)->first();
 
             if ($wgUser && !empty($wgUser->public_key)) {
                 try {
@@ -729,20 +728,9 @@ class WireGuardIntegrityChecker extends SystemHealthChecker
                 $deleted = true;
             }
 
-            // ۵. حذف از accounts (فقط اگر منقضی شده یا بدون سرویس باشد)
-            $account = Accounts::where('username', $username)->where('service_group', 'wireguard')->first();
-            if ($account) {
-                $isExpired = $account->expire_date && Carbon::parse($account->expire_date)->isPast();
-                $hasOtherConfig = WireGuardUsers::where('user_id', $account->id)->exists();
-
-                if ($isExpired || !$hasOtherConfig) {
-                    $account->delete();
-                    Log::info("اکانت {$username} حذف شد.");
-                    $deleted = true;
-                } else {
-                    Log::info("اکانت {$username} به دلیل داشتن کانفیگ دیگر حذف نشد.");
-                }
-            }
+            // ۵. حذف اکانت از دیتابیس عمداً انجام نمی‌شود؛ حذف کانفیگ
+            // نباید سرویس فعال یا تاریخچه مالی مشتری را از بین ببرد.
+            Log::info("اکانت {$username} در دیتابیس حفظ شد؛ فقط کانفیگ/پییر حذف شد.");
 
             // ۶. بستن Issues مرتبط (در صورت موفقیت یا حتی اگر خطاهای جزئی وجود داشته باشد)
             if ($deleted || empty($errors)) {
@@ -788,7 +776,7 @@ class WireGuardIntegrityChecker extends SystemHealthChecker
         }
 
         return [
-            'status' => true,
+            'status' => $failed === 0,
             'message' => "{$deleted} Orphan حذف شد، {$failed} مورد با خطا مواجه شد.",
             'errors' => $errors,
         ];

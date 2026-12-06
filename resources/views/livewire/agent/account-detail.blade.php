@@ -303,6 +303,7 @@
                                         <thead class="text-[#94A3B8] border-b border-[#243247]">
                                         <tr>
                                             <th class="p-2 font-bold">IP</th>
+                                            <th class="p-2 font-bold">شناسه دستگاه</th>
                                             <th class="p-2 font-bold">سرور</th>
                                             <th class="p-2 font-bold">شروع</th>
                                             <th class="p-2 font-bold">پایان</th>
@@ -312,7 +313,8 @@
                                         <tbody class="divide-y divide-[#243247]">
                                         @foreach($sessionHistory as $session)
                                             <tr class="hover:bg-[#17253a]/40 transition">
-                                                <td class="p-2 font-mono text-[#F8FAFC]" dir="ltr">{{ $session->framedipaddress }}</td>
+                                                <td class="p-2 font-mono text-[#F8FAFC]" dir="ltr">{{ $session->framedipaddress ?: '—' }}</td>
+                                                <td class="p-2 font-mono text-[#94A3B8]" dir="ltr">{{ $session->callingstationid ?: '—' }}</td>
                                                 <td class="p-2 text-[#94A3B8]">{{ $session->nasipaddress }}</td>
                                                 <td class="p-2 text-[#94A3B8]">{{ \Morilog\Jalali\Jalalian::fromCarbon(\Carbon\Carbon::parse($session->acctstarttime))->format('Y/m/d H:i') }}</td>
                                                 <td class="p-2 text-[#94A3B8]">{{ $session->acctstoptime ? \Morilog\Jalali\Jalalian::fromCarbon(\Carbon\Carbon::parse($session->acctstoptime))->format('Y/m/d H:i') : '—' }}</td>
@@ -327,6 +329,7 @@
                                     <div class="w-16 h-16 rounded-full bg-[#243247] text-[#94A3B8] flex items-center justify-center mx-auto mb-3 text-2xl">📋</div>
                                     <h4 class="text-sm font-bold text-[#F8FAFC]">تاریخچه نشستی ثبت نشده است</h4>
                                     <p class="text-xs text-[#94A3B8] mt-1">هنوز هیچ نشستی برای این سرویس ثبت نشده است.</p>
+                                    <p class="text-[10px] text-[#64748B] mt-1">اگر کاربر اخیراً متصل شده است، ثبت حسابداری RADIUS را بررسی کنید.</p>
                                 </div>
                             @endif
                         @endif

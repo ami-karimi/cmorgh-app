@@ -6,7 +6,7 @@
     $refunded = $pendingOrder->status === 'refunded';
     $title = $delivered ? 'سرویس شما آماده است' : ($refunded ? 'هزینه به کیف پول برگشت داده شد' : ($review ? 'پرداخت ثبت شد؛ صدور نیاز به بررسی دارد' : ($paid ? 'در حال آماده‌سازی سرویس شما' : ($awaitingBank ? 'یک قدم تا فعال‌شدن سرویس' : ($pendingOrder->status === 'pending' ? 'سفارش منتظر بررسی فیش است' : 'درخواست پرداخت بسته شد')))));
 @endphp
-<div wire:poll.5s="checkOrderStatus" class="commerce-page commerce-payment-layout">
+<div @if(!$delivered && !$refunded) wire:poll.5s="checkOrderStatus" @endif class="commerce-page commerce-payment-layout">
     <section class="commerce-panel">
         <header class="commerce-status-hero"><span class="commerce-mark"><x-ui.icon :name="$delivered || $refunded ? 'check' : ($review ? 'alert' : 'wallet')" /></span><h2>{{ $title }}</h2><p>{{ $delivered ? 'اکانت شما با موفقیت ساخته شد. مشخصات اتصال در پنل کاربری آماده است.' : ($review ? 'دوباره پرداخت نکنید. مبلغ سفارش محفوظ است و پشتیبانی وضعیت صدور را بررسی می‌کند.' : ($refunded ? 'اعتبار برگشتی برای خرید جدید در کیف پول قابل استفاده است.' : 'وضعیت این سفارش به‌صورت خودکار در همین صفحه به‌روزرسانی می‌شود.')) }}</p><span class="commerce-badge commerce-badge-muted mt-4">سفارش #{{ $pendingOrder->id }}</span></header>
         <div class="commerce-body">

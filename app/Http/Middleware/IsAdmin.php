@@ -11,7 +11,8 @@ class IsAdmin
     public function handle(Request $request, Closure $next): Response
     {
 
-        if (Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->role === 'manager' )) {
+        $user = Auth::user();
+        if ($user && (int) $user->is_active === 1 && in_array($user->role, ['admin', 'manager'], true)) {
             return $next($request);
         }
 

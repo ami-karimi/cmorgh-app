@@ -75,8 +75,6 @@ class AccountDetails extends Component
             $this->activeTab = 'active_sessions';
         }
 
-        $this->account = Accounts::with(['panelUser.parentAgent', 'creatorUser'])->findOrFail($id);
-
     }
 
     private function getAccountBaseSpeed()
@@ -186,18 +184,21 @@ class AccountDetails extends Component
     }
 
     // انتخاب مشتری از لیست سرچ زنده
-    public function selectCustomer($id, $name,$phone)
+    public function selectCustomer($id, $name = null, $phone = null)
     {
-        $this->assigned_user_id =$id;
-        $this->selectedCustomerName = $name . ' (' . ($phone ?? 'بدون شماره') . ')';
+        $customer = User::where('role', 'customer')->findOrFail($id);
+        $this->assigned_user_id = $customer->id;
+        $this->selectedCustomerName = $customer->name . ' (' . ($customer->phone ?? 'بدون شماره') . ')';
         $this->searchCustomer = '';
     }
 
     // انتخاب ایجادکننده از لیست سرچ زنده
-    public function selectCreator($id, $name,$role)
+    public function selectCreator($id, $name = null, $role = null)
     {
-        $this->creator =$id;
-        $this->selectedCreatorName =$name . ' (' . $role . ')';$this->searchCreator = '';
+        $creator = User::whereIn('role', ['admin', 'manager', 'agent', 'sub_agent'])->findOrFail($id);
+        $this->creator = $creator->id;
+        $this->selectedCreatorName = $creator->name . ' (' . $creator->role . ')';
+        $this->searchCreator = '';
     }
 
     // 🔴 ۳. ذخیره ویرایشات اکانت
@@ -207,11 +208,16 @@ class AccountDetails extends Component
             'username' => 'required|string|max:20|unique:accounts,username,' . $this->accountId,
             'password' => 'required|string|max:255',
             'group_id' => 'required|integer|exists:groups,id',
-            'creator'  => 'required|integer',
+            'creator'  => 'required|integer|exists:users,id',
         ], [
             'creator.required' => 'تعیین ایجادکننده الزامی است.',
             'group_id.required' => 'انتخاب گروه الزامی است.',
         ]);
+
+        if ($this->assigned_user_id && ! User::whereKey($this->assigned_user_id)->exists()) {
+            $this->addError('assigned_user_id', 'کاربر انتخاب‌شده معتبر نیست.');
+            return;
+        }
 
         $account = Accounts::findOrFail($this->accountId);
 
@@ -229,14 +235,20 @@ class AccountDetails extends Component
 
         // بروزرسانی یا تخصیص کاربر (مشتری) در جدول user_accounts
         if ($this->assigned_user_id) {
-            DB::table('user_accounts')->updateOrInsert(
-                ['account_id' => $account->id],
-                [
+            $exists = DB::table('user_accounts')->where('account_id', $account->id)->exists();
+            if ($exists) {
+                DB::table('user_accounts')->where('account_id', $account->id)->update([
                     'user_id' => $this->assigned_user_id,
                     'updated_at' => now(),
-                    'created_at' => DB::raw('COALESCE(created_at, NOW())')
-                ]
-            );
+                ]);
+            } else {
+                DB::table('user_accounts')->insert([
+                    'account_id' => $account->id,
+                    'user_id' => $this->assigned_user_id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
         } else {
             // در صورت حذف تخصیص کاربر
             DB::table('user_accounts')->where('account_id', $account->id)->delete();
@@ -286,10 +298,25 @@ class AccountDetails extends Component
 
     public function toggleWgConfig($configId)
     {
-        $wgUser = WireGuardUsers::findOrFail($configId);$account = Accounts::where('username', $wgUser->profile_name)->first() ?? Accounts::find($this->accountId);
-        if ($account) {
-            VpnManagerService::toggleAccount($account);
-            session()->flash('message', 'وضعیت کانفیگ وایرگارد تغییر کرد.');
+        $wgUser = WireGuardUsers::where('id', $configId)
+            ->where('user_id', $this->accountId)
+            ->firstOrFail();
+
+        $server = Nas::find($wgUser->server_id);
+        if (! $server) {
+            session()->flash('error', 'سرور این کانفیگ یافت نشد.');
+            return;
+        }
+
+        $enable = ! $wgUser->is_enabled;
+        $result = (new \App\Services\WireguardService($server))
+            ->toggleClientStatus($wgUser->public_key, $enable);
+
+        if ($result['status']) {
+            $wgUser->update(['is_enabled' => $enable ? 1 : 0]);
+            session()->flash('message', $enable ? 'کانفیگ فعال شد.' : 'کانفیگ غیرفعال شد.');
+        } else {
+            session()->flash('error', $result['message'] ?? 'خطا در ارتباط با سرور.');
         }
     }
 
@@ -302,7 +329,7 @@ class AccountDetails extends Component
             throw $e;
         }
         $account = Accounts::findOrFail($this->accountId);
-        $server = Nas::findOrFail($this->newWgServerId);
+        $server = Nas::where('is_enabled', 1)->supportsProtocol('wireguard')->findOrFail($this->newWgServerId);
         $service = new WireguardService($server);
 
         // «ساخت کانفیگ» همیشه یک Peer/کلید/IP جدید روی سرور انتخابی می‌سازد.
@@ -337,7 +364,9 @@ class AccountDetails extends Component
 
     public function deleteWgConfig($configId)
     {
-        $wgUser = WireGuardUsers::findOrFail($configId);$server = Nas::findOrFail($wgUser->server_id);$response = (new WireguardService($server))->removeClient($wgUser->public_key);
+        $wgUser = WireGuardUsers::where('id', $configId)->where('user_id', $this->accountId)->firstOrFail();
+        $server = Nas::findOrFail($wgUser->server_id);
+        $response = (new WireguardService($server))->removeClient($wgUser->public_key);
         if ($response['status']) {$wgUser->delete();
             session()->flash('message', 'کانفیگ حذف شد.');
         } else {
@@ -347,6 +376,7 @@ class AccountDetails extends Component
 
     public function openChangeServerModal($configId)
     {
+        WireGuardUsers::where('id', $configId)->where('user_id', $this->accountId)->firstOrFail();
         $this->configToMoveId = $configId;
         $this->isChangeServerModalOpen = true;
     }
@@ -376,8 +406,13 @@ class AccountDetails extends Component
 
     public function updateConfigSpeed($configId)
     {
-        $wgUser = WireGuardUsers::findOrFail($configId);
-        $newSpeed = trim($this->configSpeedLimit[$configId]);$server = Nas::findOrFail($wgUser->server_id);$response = (new WireguardService($server))->updateClientSpeed($wgUser->user_ip, $wgUser->profile_name,$newSpeed);
+        $wgUser = WireGuardUsers::where('id', $configId)->where('user_id', $this->accountId)->firstOrFail();
+        $newSpeed = trim((string) ($this->configSpeedLimit[$configId] ?? ''));
+        if (! preg_match('/^\d{1,4}[MG]\/\d{1,4}[MG]$/', $newSpeed)) {
+            session()->flash('error', 'فرمت سرعت معتبر نیست (مثال: 10M/10M).');
+            return;
+        }
+        $server = Nas::findOrFail($wgUser->server_id);$response = (new WireguardService($server))->updateClientSpeed($wgUser->user_ip, $wgUser->profile_name,$newSpeed);
         if ($response['status']) {
             $wgUser->update(['config_limit' =>$newSpeed]);
             session()->flash('success_' . $configId,$response['message']);
@@ -391,7 +426,11 @@ class AccountDetails extends Component
 
     public function killSession($sessionId)
     {
-        DB::table('radacct')->where('radacctid', $sessionId)->update(['acctstoptime' => now(), 'acctterminatecause' => 'Admin-Kill']);
+        $username = Accounts::whereKey($this->accountId)->value('username');
+        DB::table('radacct')
+            ->where('radacctid', $sessionId)
+            ->where('username', $username)
+            ->update(['acctstoptime' => now(), 'acctterminatecause' => 'Admin-Kill']);
         session()->flash('message', 'نشست قطع شد.');
     }
 
@@ -465,14 +504,26 @@ class AccountDetails extends Component
             $data['allWgServers'] = Nas::where('is_enabled', 1)->supportsProtocol('wireguard')->get();
         } else {
             $data['totalConnections'] = DB::table('radacct')->where('username', $account->username)->count();
-            $data['todayConnections'] = DB::table('radacct')->where('username', $account->username)->whereDate('acctstarttime', Carbon::today())->count();
+            $data['todayConnections'] = DB::table('radacct')
+                ->where('username', $account->username)
+                ->whereBetween('acctstarttime', [Carbon::today(), Carbon::tomorrow()])
+                ->count();
             $lastSession = DB::table('radacct')->where('username', $account->username)->latest('acctstarttime')->first();
             $data['lastOnlineFormatted'] = $lastSession ? Jalalian::forge($lastSession->acctstarttime)->format('Y-m-d H:i:s') : 'ثبت نشده';
             $data['lastServerIp'] = $lastSession->nasipaddress ?? '0.0.0.0';
-            $data['activeSessions'] = DB::table('radacct')->where('username', $account->username)->whereNull('acctstoptime')->get();
-            $data['sessionHistory'] = DB::table('radacct')->where('username', $account->username)->whereNotNull('acctstoptime')->latest('acctstarttime')->take(15)->get();
-            $data['loginLogs'] = DB::table('radpostauth')->where('username', $account->username)->latest('created_at')->take(15)->get();
-            $server = DB::table('nas')->where('name', $data['lastServerIp'])->first();
+            $data['activeSessions'] = DB::table('radacct')
+                ->where('username', $account->username)
+                ->whereNull('acctstoptime')
+                ->orderByDesc('acctstarttime')
+                ->limit(100)
+                ->get();
+            $data['sessionHistory'] = $this->activeTab === 'session_history'
+                ? DB::table('radacct')->where('username', $account->username)->whereNotNull('acctstoptime')->orderByDesc('acctstarttime')->limit(15)->get()
+                : collect();
+            $data['loginLogs'] = $this->activeTab === 'login_logs'
+                ? DB::table('radpostauth')->where('username', $account->username)->orderByDesc('id')->limit(15)->get()
+                : collect();
+            $server = DB::table('nas')->where('ipaddress', $data['lastServerIp'])->orWhere('l2tp_address', $data['lastServerIp'])->first();
             $data['lastServerName'] = $server->name ?? 'سرور رادیوس';
         }
 

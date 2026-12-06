@@ -13,4 +13,8 @@ return [
     'api_key' => env('IPPANEL_API_KEY', ''),
 
     'base_url' => env('IPPANEL_BASE_URL', 'https://edge.ippanel.com/v1/api'),
+
+    'sender' => env('IPPANEL_SENDER', ''),
+
+    'verify_pattern' => env('IPPANEL_VERIFY_PATTERN', ''),
 ];

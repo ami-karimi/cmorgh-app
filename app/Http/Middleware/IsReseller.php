@@ -10,7 +10,8 @@ class IsReseller
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (Auth::check() && (Auth::user()->role === 'agent' || Auth::user()->role === 'sub_agent')) {
+        $user = Auth::user();
+        if ($user && (int) $user->is_active === 1 && in_array($user->role, ['agent', 'sub_agent'], true)) {
             return $next($request);
         }
 

@@ -6,28 +6,19 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            Schema::table('users', function (Blueprint $table) {
-                $table->string('telegram_id')->nullable()->unique()->after('email');
-            });
-        });
-        Schema::table('accounts', function (Blueprint $table) {
-            $table->string('telegram_id')->nullable()->unique()->after('username');
-        });
+        if (Schema::hasTable('users') && ! Schema::hasColumn('users', 'telegram_id')) {
+            Schema::table('users', fn (Blueprint $table) => $table->string('telegram_id')->nullable()->unique()->after('email'));
+        }
+
+        if (Schema::hasTable('accounts') && ! Schema::hasColumn('accounts', 'telegram_id')) {
+            Schema::table('accounts', fn (Blueprint $table) => $table->string('telegram_id')->nullable()->unique()->after('username'));
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            //
-        });
+        // Column may be part of the legacy schema; do not drop automatically.
     }
 };

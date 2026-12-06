@@ -49,7 +49,7 @@ class UserManager extends Component
     public function edit($id)
     {
         $this->resetValidation();
-        $user = User::findOrFail($id);
+        $user = User::where('role', 'customer')->findOrFail($id);
 
         $this->userId =$user->id;
         $this->name =$user->name;
@@ -90,7 +90,12 @@ class UserManager extends Component
             $data['password'] = Hash::make($this->password);
         }
 
-        User::updateOrCreate(['id' => $this->userId],$data);
+        if ($this->userId) {
+            $customer = User::where('role', 'customer')->findOrFail($this->userId);
+            $customer->update($data);
+        } else {
+            User::create($data);
+        }
 
         session()->flash('message', $this->userId ? 'اطلاعات مشتری ویرایش شد.' : 'مشتری جدید ثبت شد.');
         $this->resetForm();
@@ -100,16 +105,24 @@ class UserManager extends Component
     {
         abort_unless(auth()->check() && in_array(auth()->user()->role, ['admin', 'manager'], true), 403);
 
-        $customer = User::whereKey($userId)->where('role', 'customer')->firstOrFail();
+        $customer = User::whereKey($userId)->where('role', 'customer')->where('is_active', 1)->firstOrFail();
+        \App\Models\AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'impersonate',
+            'entity' => 'user',
+            'entity_id' => $customer->id,
+            'ip' => request()->ip(),
+        ]);
         session(['impersonating_admin_id' => auth()->id()]);
         \Illuminate\Support\Facades\Auth::login($customer);
+        session()->regenerate();
 
         return redirect()->route('customer.dashboard');
     }
 
     public function toggleStatus($id)
     {
-        $user = User::findOrFail($id);
+        $user = User::where('role', 'customer')->findOrFail($id);
         $user->is_active =$user->is_active == 1 ? 0 : 1;
         $user->save();
         session()->flash('message', 'وضعیت کاربر تغییر کرد.');
@@ -119,23 +132,26 @@ class UserManager extends Component
     {
         if (empty($this->selectedUsers)) return;
 
+        $customers = User::where('role', 'customer')->whereIn('id', $this->selectedUsers);
+
         switch ($this->bulkAction) {
             case 'activate':
-                User::whereIn('id', $this->selectedUsers)->update(['is_active' => 1]);
+                $customers->update(['is_active' => 1]);
                 break;
             case 'deactivate':
-                User::whereIn('id', $this->selectedUsers)->update(['is_active' => 0]);
+                $customers->update(['is_active' => 0]);
                 break;
             case 'change_creator':
-                if ($this->newCreatorId !== '') {
-                    User::whereIn('id', $this->selectedUsers)->update(['creator' =>$this->newCreatorId]);
-                } else {
-                    session()->flash('error', 'لطفاً نماینده جدید را برای انتقال انتخاب کنید.');
+                $creator = User::whereIn('role', ['admin', 'manager', 'agent', 'sub_agent'])
+                    ->find($this->newCreatorId);
+                if (! $creator) {
+                    session()->flash('error', 'نماینده جدید معتبر نیست.');
                     return;
                 }
+                $customers->update(['creator' => $creator->id]);
                 break;
             case 'delete':
-                User::whereIn('id', $this->selectedUsers)->delete();
+                $customers->where('id', '!=', auth()->id())->delete();
                 break;
         }
 
@@ -157,11 +173,11 @@ class UserManager extends Component
 
         if ($this->search) {
             $query->where(function($q) {
-                $q->where('name', 'like', '\%' .$this->search . '%')
+                $q->where('name', 'like', '%' . $this->search . '%')
                     ->orWhere('phone', 'like', '%' . $this->search . '%')
                     ->orWhere('email', 'like', '%' . $this->search . '%')
                     ->orWhereHas('vpnAccounts', function ($vpnQ) {
-                        $vpnQ->where('username', 'like', '\%' .$this->search . '%');
+                        $vpnQ->where('username', 'like', '%' . $this->search . '%');
                     });
             });
         }

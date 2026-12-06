@@ -6,21 +6,15 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-
-            Schema::table('tutorials', function (Blueprint $table) {$table->string('attachment')->nullable()->after('content');
-            });
+        if (Schema::hasTable('tutorials') && ! Schema::hasColumn('tutorials', 'attachment')) {
+            Schema::table('tutorials', fn (Blueprint $table) => $table->string('attachment')->nullable()->after('content'));
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-
+        // Additive only.
     }
 };

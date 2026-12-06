@@ -64,9 +64,24 @@ class SystemMonitor extends Component
     public function render()
     {
         // مانیتورینگ لتنسی سرورها
-        $servers = Nas::where('is_enabled', 1)->get()->map(function($server) {$latency = rand(15, 180);
-            $server->latency =$latency;
-            $server->health = $latency < 80 ? 'good' : ($latency < 150 ? 'warning' : 'bad');
+        $servers = Nas::where('is_enabled', 1)->get()->map(function ($server) {
+            $host = $server->mikrotik_domain ?: $server->l2tp_address ?: $server->ipaddress;
+            $port = (int) ($server->mikrotik_port ?: 443);
+            $latency = \Illuminate\Support\Facades\Cache::remember('nas_latency_' . $server->id, 60, function () use ($host, $port) {
+                if (! $host) {
+                    return null;
+                }
+                $start = microtime(true);
+                $socket = @fsockopen($host, $port, $errno, $errstr, 1.0);
+                if (! $socket) {
+                    return null;
+                }
+                fclose($socket);
+                return (int) round((microtime(true) - $start) * 1000);
+            });
+
+            $server->latency = $latency;
+            $server->health = $latency === null ? 'bad' : ($latency < 80 ? 'good' : ($latency < 150 ? 'warning' : 'bad'));
             return $server;
         });
 

@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return $user->dashboard_url ?? '/dashboard';
         });
         $middleware->append(\App\Http\Middleware\ConvertPersianNumbers::class);
+        $middleware->append(\App\Http\Middleware\CheckMaintenanceMode::class);
         $middleware->alias([
             'is_admin' => \App\Http\Middleware\IsAdmin::class,
             'is_reseller' => \App\Http\Middleware\IsReseller::class,

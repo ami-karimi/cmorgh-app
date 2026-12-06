@@ -64,9 +64,14 @@ class WireguardService
             return ['status' => false, 'message' => 'هیچ آی‌پی آزادی در رنج سرور یافت نشد.'];
         }
 
-        // ۴. تولید کلیدهای رمزنگاری Sodium
+        // ۴. اعتبارسنجی نام کاربری قبل از هر عملیات فایل/شل
+        $username = trim((string) $username);
+        if (! preg_match('/^[A-Za-z0-9_-]{1,20}$/', $username)) {
+            return ['status' => false, 'message' => 'نام کاربری وارد شده معتبر نیست.'];
+        }
+
         $keys = $this->generateKeys();
-        $configFile = preg_replace('/\s+/', '', $username) . rand(10, 99);
+        $configFile = $username . rand(10, 99);
 
         // ۵. ثبت Peer در میکروتیک
         $peerResponse = $this->api->bs_mkt_rest_api_add('/interface/wireguard/peers', [
@@ -199,7 +204,7 @@ class WireguardService
         }
 
         // پیدا کردن Queue در میکروتیک بر اساس آی‌پی کلاینت
-        $queues = $this->api->bs_mkt_rest_api_get("/queue/simple?target={$ipAddress}/32");
+        $queues = $this->api->bs_mkt_rest_api_get('/queue/simple?target=' . rawurlencode($ipAddress . '/32'));
 
         if ($queues['ok'] && !empty($queues['data'])) {
             $queueId = $queues['data'][0]['.id'];
@@ -237,7 +242,7 @@ class WireguardService
             return ['status' => false, 'message' => 'سرور میکروتیک در دسترس نیست.'];
         }
 
-        $peer = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers?interface=ROS_WG_USERS&public-key={$publicKey}");
+        $peer = $this->api->bs_mkt_rest_api_get('/interface/wireguard/peers?interface=ROS_WG_USERS&public-key=' . rawurlencode($publicKey));
 
         if (empty($peer['data'])) {
             return ['status' => false, 'message' => 'کاربر در سرور یافت نشد.'];
@@ -249,8 +254,8 @@ class WireguardService
         ]);
 
         return [
-            'status' => $response['ok'],
-            'message' => $response['ok'] ? 'وضعیت با موفقیت تغییر کرد.' : $response['error']
+            'status' => (bool) $response['ok'],
+            'message' => $response['ok'] ? 'وضعیت با موفقیت تغییر کرد.' : ($response['error'] ?? 'خطای نامشخص'),
         ];
     }
 
@@ -314,7 +319,7 @@ class WireguardService
             return ['status' => false, 'message' => 'سرور میکروتیک در دسترس نیست. امکان حذف Peer وجود ندارد.'];
         }
 
-        $peer = $this->api->bs_mkt_rest_api_get("/interface/wireguard/peers?interface=ROS_WG_USERS&public-key={$publicKey}");
+        $peer = $this->api->bs_mkt_rest_api_get('/interface/wireguard/peers?interface=ROS_WG_USERS&public-key=' . rawurlencode($publicKey));
 
         if ($peer['ok'] && !empty($peer['data'])) {
             $peerData = $peer['data'][0];
@@ -323,7 +328,7 @@ class WireguardService
             $this->api->bs_mkt_rest_api_del("/interface/wireguard/peers/{$peerData['.id']}");
 
             // ۲. حذف Queue متصل به این کاربر
-            $queues = $this->api->bs_mkt_rest_api_get("/queue/simple?target={$peerData['allowed-address']}");
+            $queues = $this->api->bs_mkt_rest_api_get('/queue/simple?target=' . rawurlencode((string) $peerData['allowed-address']));
             if ($queues['ok'] && !empty($queues['data'])) {
                 foreach ($queues['data'] as $queue) {
                     $this->api->bs_mkt_rest_api_del("/queue/simple/{$queue['.id']}");
@@ -347,7 +352,7 @@ class WireguardService
         }
 
         // جستجوی Queue بر اساس آی‌پی تارگت
-        $response = $this->api->bs_mkt_rest_api_get("/queue/simple?target={$ipAddress}/32");
+        $response = $this->api->bs_mkt_rest_api_get('/queue/simple?target=' . rawurlencode($ipAddress . '/32'));
 
         if ($response['ok'] && !empty($response['data'])) {
             $queue = $response['data'][0];
@@ -508,6 +513,11 @@ class WireguardService
 
     private function generateConfigFile($clientPrivKey, $serverPubKey, $ipAddress, $serverPort, $fileName): void
     {
+        $fileName = basename((string) $fileName);
+        if (! preg_match('/^[A-Za-z0-9_-]{1,80}$/', $fileName)) {
+            throw new \InvalidArgumentException('نام فایل کانفیگ معتبر نیست.');
+        }
+
         $dir = public_path("configs");
         if (!file_exists($dir)) {
             mkdir($dir, 0755, true);
@@ -531,6 +541,7 @@ PersistentKeepalive = 10
 CONF;
 
         file_put_contents($confPath, $config);
-        exec("qrencode -t png -o {$pngPath} -r {$confPath}");
+        // Never build a shell string from user-controlled values.
+        @exec('qrencode -t png -o ' . escapeshellarg($pngPath) . ' -r ' . escapeshellarg($confPath) . ' 2>/dev/null');
     }
 }

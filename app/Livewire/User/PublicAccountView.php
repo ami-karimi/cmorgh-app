@@ -23,10 +23,14 @@ class PublicAccountView extends Component
 
     public function mount($hash)
     {
-        // پیدا کردن اکانت بر اساس هش اختصاصی
-        $this->account = Accounts::all()->first(function ($acc) use ($hash) {
-            return $acc->public_hash ===$hash;
-        });
+        // توکن تصادفی indexed؛ لینک‌های قدیمی md5 فقط به‌عنوان fallback.
+        $this->account = Accounts::where('public_token', $hash)->first();
+
+        if (! $this->account) {
+            $this->account = Accounts::query()->cursor()->first(function ($acc) use ($hash) {
+                return $acc->public_hash === $hash;
+            });
+        }
 
         if (!$this->account) {
             abort(404, 'صفحه مورد نظر یا اکانت یافت نشد.');
@@ -44,9 +48,7 @@ class PublicAccountView extends Component
         }
 
         // محاسبه وضعیت آنلاین/آفلاین
-        $this->isOnline =$this->account->is_online
-            ?? (isset($this->account->online) &&$this->account->online == 1)
-            ?? false;
+        $this->isOnline = $this->account->getIsOnlineAttribute();
 
         // اگر وایرگارد است، کانفیگ‌های آن را لود کن
         if ($this->account->service_group === 'wireguard') {

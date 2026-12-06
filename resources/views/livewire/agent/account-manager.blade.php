@@ -183,7 +183,7 @@
                             @if($acc->panelUser)
                                 <a href="{{ route('reseller.users.show', ['id' => $acc->panelUser->id]) }}" class="text-[11px] font-bold text-[#3B82F6] hover:text-[#60A5FA] hover:underline flex items-center gap-1.5 transition-colors">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                                    {{ $acc->panelUser->name ?? $acc->panelUser->username }}
+                                    {{ $acc->panelUser->name ?? $acc->panelUser->phone ?? $acc->panelUser->email }}
                                 </a>
                             @else
                                 <span class="text-[11px] font-bold text-[#94A3B8] flex items-center gap-1.5">
@@ -333,7 +333,7 @@
                 <div class="bg-[#080f1d] rounded-xl border border-[#243247] p-3.5 space-y-3 mb-4">
                     <div class="flex justify-between items-center text-xs">
                         <span class="text-[#94A3B8] font-bold">مشتری:</span>
-                        <span class="text-[#F8FAFC] font-bold">{{ $acc->panelUser->name ?? ($acc->panelUser->username ?? 'سیستم') }}</span>
+                        <span class="text-[#F8FAFC] font-bold">{{ $acc->panelUser->name ?? ($acc->panelUser->phone ?? ($acc->panelUser->email ?? 'سیستم')) }}</span>
                     </div>
                     <div class="flex justify-between items-center text-xs">
                         <span class="text-[#94A3B8] font-bold">سرویس:</span>

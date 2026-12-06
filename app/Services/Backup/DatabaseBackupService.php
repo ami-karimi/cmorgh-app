@@ -89,6 +89,11 @@ class DatabaseBackupService
             );
         }
 
+        $verify = Process::run('gzip -t ' . escapeshellarg($localPath));
+        if ($verify->failed() || filesize($localPath) < 100) {
+            throw new RuntimeException('بکاپ دیتابیس خالی یا خراب است.');
+        }
+
         return $localPath;
     }
 
@@ -122,7 +127,7 @@ class DatabaseBackupService
             );
         }
 
-        return sprintf(
+        $pipeline = sprintf(
             'mysqldump --single-transaction --quick --routines --triggers --host=%s --port=%d --user=%s %s%s | gzip -9 > %s',
             escapeshellarg($host),
             $port,
@@ -131,6 +136,10 @@ class DatabaseBackupService
             $ignoreOptions,
             escapeshellarg($localPath)
         );
+
+        // Without pipefail the exit status is gzip's; a failed mysqldump
+        // would still produce a valid (empty) gzip and be marked success.
+        return 'bash -o pipefail -c ' . escapeshellarg($pipeline);
     }
 
     protected function pgsqlCommand(

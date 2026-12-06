@@ -97,6 +97,20 @@ class StoreCheckoutService
             $order = StoreOrder::lockForUpdate()->findOrFail($orderId);
             $this->authorizeOperator($order, $operator);
             if ($order->payment_method !== 'receipt' || $order->paid_at || $order->status !== 'pending') { $this->fail('فقط فیش پرداخت‌نشده قابل تأیید دستی است.'); }
+
+            // Give the agent a clear error before the order is marked paid.
+            $costs = $order->agent_costs;
+            if (is_array($costs)) {
+                $ids = array_map('intval', array_keys($costs));
+                sort($ids);
+                if ($ids) { User::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(); }
+                foreach ($costs as $agentId => $cost) {
+                    if (Financial::lockedBalance((int) $agentId) < (int) $cost) {
+                        $this->fail('موجودی کیف پول نماینده شما برای صدور این سفارش کافی نیست؛ ابتدا شارژ کنید.');
+                    }
+                }
+            }
+
             User::lockForUpdate()->findOrFail($order->user_id);
             Financial::create([
                 'creator'=>$operator->id, 'for'=>$order->user_id, 'price'=>(int) $order->price, 'type'=>'plus', 'approved'=>1,

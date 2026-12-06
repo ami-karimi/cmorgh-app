@@ -5,6 +5,7 @@ use SergiX44\Nutgram\Nutgram;
 use App\Models\User;
 use App\Models\Accounts;
 use App\Models\Group;
+use App\Telegram\Services\BotAuth;
 use Illuminate\Support\Facades\DB;
 use App\Telegram\Services\BotMenuService;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
@@ -71,6 +72,10 @@ class AdminAccountActionHandler
 
     public function showRechargeGroups(Nutgram $bot, $id)
     {
+        if (! BotAuth::requireRole($bot, ['admin', 'manager'])) {
+            return;
+        }
+
         $account = Accounts::find($id);
         if (!$account) {
             $bot->answerCallbackQuery(text: '❌ اکانت یافت نشد!', show_alert: true);
@@ -91,11 +96,13 @@ class AdminAccountActionHandler
 
     public function doRecharge(Nutgram $bot, $acc_id, $grp_id)
     {
-        $admin = User::where('telegram_id', $bot->userId())->first();
-        $account = Accounts::find($acc_id);
-        $group = Group::find($grp_id);
+        $admin = BotAuth::requireRole($bot, ['admin', 'manager']);
+        if (! $admin) return;
 
-        if (!$account || !$group || !$admin || !in_array($admin->role, ['admin', 'manager'])) return;
+        $account = Accounts::find($acc_id);
+        $group = Group::where('is_enabled', 1)->find($grp_id);
+
+        if (!$account || !$group) return;
 
         $result = \App\Services\VpnManagerService::rechargeAccount($account, $group, true, $admin->id, false);
 
@@ -111,6 +118,10 @@ class AdminAccountActionHandler
 
     public function toggleStatus(Nutgram $bot, $id)
     {
+        if (! BotAuth::requireRole($bot, ['admin', 'manager'])) {
+            return;
+        }
+
         $account = Accounts::find($id);
         if (!$account) return;
 

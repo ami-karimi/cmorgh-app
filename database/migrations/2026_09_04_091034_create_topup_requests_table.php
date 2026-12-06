@@ -6,11 +6,12 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
+        if (Schema::hasTable('topup_requests')) {
+            return;
+        }
+
         Schema::create('topup_requests', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
@@ -26,9 +27,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('topup_requests');

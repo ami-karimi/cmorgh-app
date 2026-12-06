@@ -99,7 +99,11 @@ class Accounts extends Model
 
     public function getPublicHashAttribute()
     {
-        return md5($this->id . '-' .$this->username . '-' . config('app.key'));
+        if (! empty($this->public_token)) {
+            return $this->public_token;
+        }
+
+        return md5($this->id . '-' . $this->username . '-' . config('app.key'));
     }
 
     /**

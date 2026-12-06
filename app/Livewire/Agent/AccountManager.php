@@ -8,6 +8,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\Accounts;
 use App\Models\User;
+use App\Services\VpnManagerService;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 
@@ -47,11 +48,11 @@ class AccountManager extends Component
 
     public function toggleStatus($accountId)
     {
-        // امن نگه داشتن تغییر وضعیت فقط برای زیرمجموعه‌های خودش
-        $account = Accounts::findOrFail($accountId);
-        $account->is_enabled = !$account->is_enabled;
-        $account->save();
-        session()->flash('success', 'وضعیت اکانت ' . $account->username . ' تغییر کرد.');
+        $account = $this->buildQuery()->whereKey($accountId)->firstOrFail();
+        $success = VpnManagerService::toggleAccount($account);
+        session()->flash($success ? 'success' : 'error', $success
+            ? 'وضعیت اکانت ' . $account->username . ' تغییر کرد.'
+            : 'خطا در ارتباط با سرور؛ وضعیت اکانت تغییر نکرد.');
     }
 
     // --- توابع مربوط به عملیات گروهی ---
@@ -68,22 +69,35 @@ class AccountManager extends Component
 
     public function bulkEnable()
     {
-        if (count($this->selectedAccounts) > 0) {
-            Accounts::whereIn('id', $this->selectedAccounts)->update(['is_enabled' => 1]);
-            $this->selectedAccounts = [];
-            $this->selectAll = false;
-            session()->flash('success', 'اکانت‌های انتخاب شده با موفقیت فعال شدند.');
-        }
+        $this->applyBulkStatus(true);
     }
 
     public function bulkDisable()
     {
-        if (count($this->selectedAccounts) > 0) {
-            Accounts::whereIn('id', $this->selectedAccounts)->update(['is_enabled' => 0]);
-            $this->selectedAccounts = [];
-            $this->selectAll = false;
-            session()->flash('success', 'اکانت‌های انتخاب شده با موفقیت مسدود شدند.');
+        $this->applyBulkStatus(false);
+    }
+
+    private function applyBulkStatus(bool $enabled): void
+    {
+        if (empty($this->selectedAccounts)) {
+            return;
         }
+
+        $accounts = $this->buildQuery()->whereIn('id', $this->selectedAccounts)->limit(100)->get();
+        $failed = 0;
+        foreach ($accounts as $account) {
+            if (! VpnManagerService::toggleAccount($account, $enabled)) {
+                $failed++;
+            }
+        }
+
+        $this->selectedAccounts = [];
+        $this->selectAll = false;
+        $message = $enabled ? 'اکانت‌های انتخاب شده فعال شدند.' : 'اکانت‌های انتخاب شده مسدود شدند.';
+        if ($failed) {
+            $message .= " {$failed} مورد روی سرور اعمال نشد.";
+        }
+        session()->flash($failed ? 'error' : 'success', $message);
     }
     // -------------------------------------
 

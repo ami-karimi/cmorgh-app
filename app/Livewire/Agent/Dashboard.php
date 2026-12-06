@@ -2,15 +2,9 @@
 
 namespace App\Livewire\Agent;
 
-use App\Models\Accounts;
-use App\Models\AgentHiddenGroups;
-use App\Models\Announcement;
-use App\Models\Financial;
-use App\Models\Group;
-use App\Models\ServiceStatus;
-use App\Models\StoreOrder;
-use App\Models\User;
-use Carbon\Carbon;
+use App\Dashboard\DashboardScope;
+use App\Livewire\Concerns\ManagesDashboardFilters;
+use App\Services\Dashboard\DashboardService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -20,75 +14,55 @@ use Livewire\Component;
 #[Layout('layouts.agent')]
 class Dashboard extends Component
 {
-    public function getBalanceProperty(): int
+    use ManagesDashboardFilters;
+
+    public string $expiryWindow = '7';
+
+    public string $accountView = 'expiring';
+
+    public function mount(): void
     {
-        $userId = Auth::id();
-        return (int) Financial::where('for', $userId)->where('approved', 1)->whereIn('type', ['plus', 'minus'])
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'plus' THEN price ELSE -price END), 0) as balance")
-            ->value('balance');
+        $user = Auth::user();
+
+        abort_unless($user && in_array($user->role, ['agent', 'sub_agent'], true), 403);
+
+        $this->expiryWindow = in_array($this->expiryWindow, ['today', 'tomorrow', '3', '7'], true) ? $this->expiryWindow : '7';
     }
 
-    private function orderCost(StoreOrder $order): ?int
+    public function setExpiryWindow(string $window): void
     {
-        $cost = $order->agent_costs;
-        if (is_numeric($cost)) return (int) $cost;
-        if (is_array($cost)) {
-            foreach (['total', 'cost', 'amount', 'agent_cost'] as $key) {
-                if (isset($cost[$key]) && is_numeric($cost[$key])) return (int) $cost[$key];
-            }
-            return collect($cost)->filter(fn ($value) => is_numeric($value))->sum(fn ($value) => (int) $value) ?: null;
-        }
-        return null;
+        $this->expiryWindow = in_array($window, ['today', 'tomorrow', '3', '7'], true) ? $window : '7';
+    }
+
+    public function setAccountView(string $view): void
+    {
+        $this->accountView = $view === 'expired' ? 'expired' : 'expiring';
+    }
+
+    protected function dashboardScope(): DashboardScope
+    {
+        return DashboardScope::forReseller(Auth::user());
     }
 
     public function render()
     {
-        $agentId = Auth::id();
-        $today = Carbon::today();
-        $monthStart = $today->copy()->startOfMonth();
-        $orders = StoreOrder::where('agent_id', $agentId);
-        $approvedOrders = (clone $orders)->whereIn('status', ['approved', 'paid']);
-        $monthOrders = (clone $approvedOrders)->whereBetween('created_at', [$monthStart, Carbon::now()])->get();
+        $period = $this->resolvePeriod();
+        $payload = null;
+        $error = null;
 
-        $monthOrderCount = $monthOrders->count();
-        $monthlySales = (int) $monthOrders->sum(fn ($order) => (int) $order->price);
-        $monthlyProfit = $monthOrders->sum(function ($order) {
-            $cost = $this->orderCost($order);
-            return $cost === null ? 0 : max(0, (int) $order->price - $cost);
-        });
-        $ordersWithCost = $monthOrders->filter(fn ($order) => $this->orderCost($order) !== null)->count();
-
-        $chartLabels = [];
-        $chartSales = [];
-        for ($i = 29; $i >= 0; $i--) {
-            $date = $today->copy()->subDays($i);
-            $chartLabels[] = \Morilog\Jalali\Jalalian::fromCarbon($date)->format('m/d');
-            $chartSales[] = (int) (clone $approvedOrders)->whereDate('created_at', $date)->sum('price');
+        try {
+            $payload = app(DashboardService::class)->payload($this->dashboardScope(), $period);
+        } catch (\Throwable $e) {
+            report($e);
+            $error = 'دریافت اطلاعات داشبورد با خطا مواجه شد. جزئیات در گزارش سیستم ثبت شد.';
         }
 
-        $totalCustomers = User::where('creator', $agentId)->where('role', 'customer')->count();
-        $totalAccounts = Accounts::where('creator', $agentId)->count();
-        $activeAccounts = Accounts::where('creator', $agentId)->where('is_enabled', 1)->count();
-        $expiringAccounts = Accounts::where('creator', $agentId)->where('is_enabled', 1)->whereNotNull('expire_date')
-            ->whereBetween('expire_date', [$today, $today->copy()->addDays(7)])->orderBy('expire_date')->take(5)->get();
-        $pendingOrders = (clone $orders)->where(function ($query) {
-            $query->where('status', 'pending')->orWhere(function ($q) {
-                $q->where('status', 'paid')->whereIn('fulfillment_state', ['failed', 'requires_review']);
-            });
-        })->count();
-        $recentOrders = (clone $orders)->with(['user', 'group'])->latest()->take(5)->get();
-        $recentTransactions = Financial::where('for', $agentId)->latest('id')->take(5)->get();
-
-        $hiddenGroups = AgentHiddenGroups::where('agent_id', $agentId)->pluck('group_id')->toArray();
-        $availableGroups = Group::where('is_enabled', 1)->whereNotIn('id', $hiddenGroups)->get();
-        $discountPercent = auth()->user()->discount_percent ?? 0;
-        $announcements = Announcement::where('is_active', 1)->whereIn('target', ['all', 'agents'])->latest()->get();
-        $services = ServiceStatus::all();
-
-        return view('livewire.agent.dashboard', compact(
-            'totalCustomers', 'totalAccounts', 'activeAccounts', 'expiringAccounts', 'pendingOrders',
-            'recentOrders', 'recentTransactions', 'availableGroups', 'discountPercent', 'announcements',
-            'services', 'chartLabels', 'chartSales', 'monthlySales', 'monthOrderCount', 'monthlyProfit', 'ordersWithCost'
-        ));
+        return view('livewire.agent.dashboard', [
+            'payload' => $payload,
+            'range' => $period,
+            'error' => $this->loadError ?? $error,
+            'expiryWindow' => $this->expiryWindow,
+            'accountView' => $this->accountView,
+        ]);
     }
 }

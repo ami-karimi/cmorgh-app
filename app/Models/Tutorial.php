@@ -14,6 +14,16 @@ class Tutorial extends Model
         'is_published' => 'boolean',
     ];
 
+    public function getContentAttribute($value): string
+    {
+        return \App\Support\HtmlSanitizer::clean($value);
+    }
+
+    public function setContentAttribute($value): void
+    {
+        $this->attributes['content'] = \App\Support\HtmlSanitizer::clean($value);
+    }
+
     public function getAttachmentsAttribute($value)
     {
         if (empty($value)) {

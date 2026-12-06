@@ -66,7 +66,10 @@ class AuthController extends Controller
             ]],200);
         }
         $left_date = null;
-        $findUser = Accounts::where('username',$request->username)->where('password',$request->password)->first();
+        $findUser = Accounts::where('username', $request->username)->first();
+        if ($findUser && ! hash_equals((string) $findUser->password, (string) $request->password)) {
+            $findUser = null;
+        }
         if($findUser){
             if(!$findUser->is_enabled){
                 return response()->json(['status' => false, 'result' => [
@@ -100,7 +103,7 @@ class AuthController extends Controller
                 $down_and_up =  $this->formatBytes($findUser->download_usage)."/". $this->formatBytes($findUser->upload_usage);
 
             }
-            $onlineCount = Radacct::where('username',$findUser->username)->where('acctstoptime',NULL)->count();
+            $onlineCount = Radacct::where('username', $findUser->username)->whereNull('acctstoptime')->count();
 
             $expired = false;
             if($findUser->expire_set) {
@@ -157,7 +160,10 @@ class AuthController extends Controller
     }
 
     public function get_reccomecServer(){
-        $serversList = Nas::where('in_app',1)->where('is_enabled',1)->get();
+        $serversList = Nas::where('in_app', 1)->where('is_enabled', 1)->get();
+        if ($serversList->isEmpty()) {
+            return null;
+        }
         $server_lists = [];
 
         $last_select = 0;
@@ -262,7 +268,7 @@ class AuthController extends Controller
             $total_bandwidth =  $this->formatBytes($findUser->max_usage);
             $down_and_up =  $this->formatBytes($findUser->download_usage)."/". $this->formatBytes($findUser->upload_usage);
         }
-        $onlineCount = Radacct::where('username',$findUser->username)->where('acctstoptime',NULL)->count();
+        $onlineCount = Radacct::where('username', $findUser->username)->whereNull('acctstoptime')->count();
 
         $expired = false;
         $left_date = null;
@@ -353,7 +359,10 @@ class AuthController extends Controller
             ]],403);
         }
 
-         $serversList = Nas::where('in_app',1)->where('is_enabled',1)->get();
+         $serversList = Nas::where('in_app', 1)->where('is_enabled', 1)->get();
+         if ($serversList->isEmpty()) {
+             return response()->json(['status' => true, 'result' => []]);
+         }
          $server_lists = [];
 
          $last_select = 0;

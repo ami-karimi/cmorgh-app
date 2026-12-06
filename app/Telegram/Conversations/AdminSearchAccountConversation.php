@@ -41,6 +41,16 @@ class AdminSearchAccountConversation extends Conversation
      */
     public function findAccount(Nutgram $bot)
     {
+        $staff = User::where('telegram_id', $bot->userId())
+            ->whereIn('role', ['admin', 'manager'])
+            ->where('is_active', 1)
+            ->first();
+        if (! $staff) {
+            $bot->sendMessage('⛔ شما دسترسی به این بخش را ندارید.');
+            $this->end();
+            return;
+        }
+
         $username = trim($bot->message()?->text ?? '');
 
         if (empty($username)) {

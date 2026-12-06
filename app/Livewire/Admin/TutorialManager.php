@@ -29,7 +29,7 @@ class TutorialManager extends Component
         'platform'      => 'required|string|max:50',
         'protocol'      => 'nullable|string|max:50',
         'content'       => 'required|string',
-        'attachments.*' => 'nullable|file|max:20480',
+        'attachments.*' => 'nullable|file|max:20480|mimes:pdf,jpg,jpeg,png,webp,zip,txt,mp4',
     ];
 
     public function mount()

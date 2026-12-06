@@ -21,7 +21,7 @@ class WireGuardUsers extends Model
 
     public function getConfigContent(): ?string
     {
-        $path = storage_path("app/configs/{$this->profilename}.conf");
+        $path = public_path("configs/{$this->profile_name}.conf");
 
         if (!file_exists($path)) {
             return null;

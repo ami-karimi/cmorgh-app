@@ -113,7 +113,7 @@
                                 </div>
                                 <div>
                                     <strong class="block text-[#F8FAFC] font-bold text-sm">{{ $agent->name }}</strong>
-                                    <span class="text-xs text-[#94A3B8] font-mono" dir="ltr">@ {{ $agent->username }}</span>
+                                    <span class="text-xs text-[#94A3B8] font-mono" dir="ltr">@ {{ $agent->phone ?? $agent->email ?? $agent->name }}</span>
                                 </div>
                             </div>
                         </td>
@@ -219,7 +219,7 @@
                             </div>
                             <div>
                                 <strong class="block text-[#F8FAFC] font-bold text-sm">{{ $agent->name }}</strong>
-                                <span class="text-xs text-[#94A3B8] font-mono" dir="ltr">@ {{ $agent->username }}</span>
+                                <span class="text-xs text-[#94A3B8] font-mono" dir="ltr">@ {{ $agent->phone ?? $agent->email ?? $agent->name }}</span>
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
@@ -437,7 +437,7 @@
                                 <svg class="w-5 h-5 text-[#F59E0B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                                 مدیریت کیف پول
                             </h3>
-                            <p class="text-[10px] text-[#94A3B8] mt-0.5">انتقال و مدیریت موجودی زیرنماینده</p>
+                            <p class="text-[10px] text-[#94A3B8] mt-0.5">مدیریت موجودی زیرنماینده (بدون کسر از کیف پول شما)</p>
                         </div>
                         <button wire:click="$set('isWalletModalOpen', false)" class="p-1.5 rounded-lg bg-[#243247] text-[#94A3B8] hover:text-[#F8FAFC] transition">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -455,7 +455,7 @@
                             </div>
                             <div>
                                 <span class="block text-sm font-bold text-[#F8FAFC]">{{ $selectedAgent->name }}</span>
-                                <span class="text-xs text-[#94A3B8] font-mono" dir="ltr">@ {{ $selectedAgent->username }}</span>
+                                <span class="text-xs text-[#94A3B8] font-mono" dir="ltr">@ {{ $selectedAgent->phone ?? $selectedAgent->email ?? $selectedAgent->name }}</span>
                             </div>
                             <div class="mr-auto text-left">
                                 <span class="text-[10px] text-[#94A3B8] block">موجودی فعلی</span>
@@ -509,7 +509,7 @@
                         <label class="block text-xs font-bold text-[#94A3B8] mb-1.5">توضیحات (اختیاری)</label>
                         <input wire:model="walletDescription"
                                type="text"
-                               placeholder="علت انتقال یا کسر..."
+                               placeholder="علت افزایش یا کسر موجودی..."
                                class="w-full bg-[#080f1d] border border-[#243247] text-[#F8FAFC] text-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-1 focus:ring-[#3b82f6] transition">
                     </div>
 

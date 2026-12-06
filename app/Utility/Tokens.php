@@ -12,11 +12,11 @@ class  Tokens {
     }
 
     public function CreateToken($user_id){
-        $token = md5($user_id.time());
+        $token = bin2hex(random_bytes(24));
         $m = new MobileToken();
         $m->user_id = $user_id;
         $m->token = $token;
-        $m->expire_time = time() + strtotime('+1 hour');
+        $m->expire_time = time() + 3600;
         $m->save();
         return $m;
     }

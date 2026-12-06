@@ -249,17 +249,11 @@ class User extends Authenticatable
 
     public function getBalanceAttribute()
     {
-        $totalPlus = $this->financials()
+        return (int) $this->financials()
             ->where('approved', 1)
-            ->whereIn('type', ['plus'])
-            ->sum('price');
-
-        $totalMinus = $this->financials()
-            ->where('approved', 1)
-            ->whereIn('type', ['minus'])
-            ->sum('price');
-
-        return (int) ($totalPlus - $totalMinus);
+            ->whereIn('type', ['plus', 'minus'])
+            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'plus' THEN price ELSE -price END), 0) as balance")
+            ->value('balance');
     }
     public function getDebtBalanceAttribute()
     {

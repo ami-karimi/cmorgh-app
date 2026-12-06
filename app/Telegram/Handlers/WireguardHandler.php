@@ -4,14 +4,22 @@ namespace App\Telegram\Handlers;
 use SergiX44\Nutgram\Nutgram;
 use App\Models\Accounts;
 use App\Models\WireGuardUsers;
+use App\Telegram\Services\BotAuth;
 use SergiX44\Nutgram\Telegram\Types\Internal\InputFile;
 
 class WireguardHandler
 {
     public function downloadConf(Nutgram $bot, $id)
     {
+        $user = BotAuth::requireUser($bot);
+        if (! $user) return;
+
         $account = Accounts::find($id);
         if (!$account || $account->service_group !== 'wireguard') return;
+        if (! BotAuth::canAccessAccount($user, $account)) {
+            BotAuth::deny($bot);
+            return;
+        }
 
         $wgUser = WireGuardUsers::where('user_id', $account->id)->first();
         if (!$wgUser) {
@@ -31,8 +39,15 @@ class WireguardHandler
 
     public function downloadQr(Nutgram $bot, $id)
     {
+        $user = BotAuth::requireUser($bot);
+        if (! $user) return;
+
         $account = Accounts::find($id);
         if (!$account || $account->service_group !== 'wireguard') return;
+        if (! BotAuth::canAccessAccount($user, $account)) {
+            BotAuth::deny($bot);
+            return;
+        }
 
         $wgUser = WireGuardUsers::where('user_id', $account->id)->first();
         if (!$wgUser) return;

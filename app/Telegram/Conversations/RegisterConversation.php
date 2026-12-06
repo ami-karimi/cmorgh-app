@@ -27,7 +27,7 @@ class RegisterConversation extends Conversation
             $this->next('getEmail');
         }
         else {
-            $bot->sendMessage($this->agentId."📝 <b>ساخت حساب کاربری جدید</b>\n\n🤝 لطفاً <b>کد معرف</b> خود را وارد کنید:\n\n<i>⚠️ نکته: ثبت‌نام در سیستم فقط با داشتن کد معرف امکان‌پذیر است.</i>", parse_mode: 'HTML', reply_markup: $keyboard);
+            $bot->sendMessage("📝 <b>ساخت حساب کاربری جدید</b>\n\n🤝 لطفاً <b>کد معرف</b> خود را وارد کنید:\n\n<i>⚠️ نکته: ثبت‌نام در سیستم فقط با داشتن کد معرف امکان‌پذیر است.</i>", parse_mode: 'HTML', reply_markup: $keyboard);
             $this->next('processReferralCode');
         }
     }
@@ -48,7 +48,10 @@ class RegisterConversation extends Conversation
         $salt = 852963;
         $decodedAgentId = (int) (base_convert($code, 36, 10) / $salt);
 
-        $agent = User::find($decodedAgentId);
+        $agent = User::whereKey($decodedAgentId)
+            ->whereIn('role', ['manager', 'agent', 'sub_agent'])
+            ->where('is_active', 1)
+            ->first();
 
         if (!$agent) {
             $bot->sendMessage("❌ <b>کد معرف نامعتبر است!</b>\nلطفاً کد صحیح را مجدداً ارسال کنید (یا دکمه انصراف را بزنید):", parse_mode: 'HTML');
@@ -72,6 +75,12 @@ class RegisterConversation extends Conversation
 
         if ($text === '❌ انصراف' || $text === '/start') {
             $this->cancelRegistration($bot);
+            return;
+        }
+
+        $text = trim((string) $text);
+        if (mb_strlen($text) < 3 || mb_strlen($text) > 255) {
+            $bot->sendMessage('⚠️ نام باید بین ۳ تا ۲۵۵ کاراکتر باشد. لطفاً دوباره ارسال کنید:');
             return;
         }
 
@@ -123,16 +132,29 @@ class RegisterConversation extends Conversation
             return;
         }
 
+        $password = (string) $password;
+        if (mb_strlen($password) < 6) {
+            $bot->sendMessage('⚠️ رمز عبور باید حداقل ۶ کاراکتر باشد. لطفاً دوباره ارسال کنید:');
+            return;
+        }
+
         $bot->sendMessage("⏳ در حال ساخت حساب کاربری...");
 
-        $user = User::create([
-            'name' => $this->name,
-            'email' => $this->email,
-            'creator' => $this->agentId, // 🎯 ثبت با آیدی نماینده
-            'password' => Hash::make($password),
-            'role' => 'customer',
-            'telegram_id' => $bot->userId(),
-        ]);
+        try {
+            $user = User::create([
+                'name' => $this->name,
+                'email' => $this->email,
+                'creator' => $this->agentId,
+                'password' => Hash::make($password),
+                'role' => 'customer',
+                'telegram_id' => $bot->userId(),
+                'is_active' => 1,
+            ]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            $bot->sendMessage('❌ این ایمیل یا حساب تلگرام قبلاً ثبت شده است. لطفاً با پشتیبانی تماس بگیرید.');
+            $this->end();
+            return;
+        }
 
         $bot->sendMessage("🎉 <b>تبریک!</b> حساب کاربری شما با موفقیت ایجاد شد.", parse_mode: 'HTML');
 

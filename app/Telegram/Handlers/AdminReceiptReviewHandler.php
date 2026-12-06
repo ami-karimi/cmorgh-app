@@ -3,7 +3,11 @@ namespace App\Telegram\Handlers;
 
 use SergiX44\Nutgram\Nutgram;
 use App\Models\User;
+use App\Models\AuditLog;
 use App\Models\Financial;
+use App\Telegram\Services\BotAuth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use Morilog\Jalali\Jalalian;
@@ -12,28 +16,66 @@ class AdminReceiptReviewHandler
 {
     public function startReview(Nutgram $bot)
     {
-        $receipt = Financial::where('approved', 0)->where('type', 'plus')->whereNotNull('attachment')->oldest()->first();
-        if (!$receipt) {
-            $bot->answerCallbackQuery(text: '🎉 هیچ فیش واریزی در انتظاری وجود ندارد!', show_alert: true);
+        if (! BotAuth::requireRole($bot, ['admin', 'manager'])) {
             return;
         }
 
-        $bot->answerCallbackQuery();
+        $receipt = Financial::where('approved', 0)->where('type', 'plus')->whereNotNull('attachment')->oldest()->first();
+        if (!$receipt) {
+            $text = '🎉 هیچ فیش واریزی در انتظاری وجود ندارد!';
+            if ($bot->isCallbackQuery()) {
+                $bot->answerCallbackQuery(text: $text, show_alert: true);
+            } else {
+                $bot->sendMessage($text);
+            }
+            return;
+        }
+
+        if ($bot->isCallbackQuery()) {
+            $bot->answerCallbackQuery();
+        }
         $this->showReceiptToAdmin($bot, $receipt);
     }
 
     public function handle(Nutgram $bot, $id, $action)
     {
-        $receipt = Financial::find($id);
-        if (!$receipt || $receipt->approved != 0) {
-            $bot->answerCallbackQuery(text: '❌ فیش یافت نشد یا قبلاً بررسی شده است.', show_alert: true);
+        $admin = BotAuth::requireRole($bot, ['admin', 'manager']);
+        if (! $admin) {
+            return;
+        }
+
+        try {
+            DB::transaction(function () use ($id, $action, $admin) {
+                $receipt = Financial::lockForUpdate()->find($id);
+                if (! $receipt || (int) $receipt->approved !== 0 || $receipt->type !== 'plus') {
+                    throw new \RuntimeException('فیش یافت نشد یا قبلاً بررسی شده است.');
+                }
+
+                $newStatus = ($action === 'approve') ? 1 : 2;
+                $oldStatus = $receipt->approved;
+                $receipt->update(['approved' => $newStatus]);
+
+                AuditLog::create([
+                    'user_id' => $admin->id,
+                    'action' => $newStatus === 1 ? 'approve_receipt_telegram' : 'reject_receipt_telegram',
+                    'entity' => 'financial',
+                    'entity_id' => $receipt->id,
+                    'old_value' => ['approved' => $oldStatus],
+                    'new_value' => ['approved' => $newStatus],
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $bot->answerCallbackQuery(text: '❌ ' . $e->getMessage(), show_alert: true);
             $this->checkNextReceipt($bot);
             return;
         }
 
-        $status = ($action === 'approve') ? 1 : 2;
-        $receipt->update(['approved' => $status]);
+        $receipt = Financial::find($id);
+        if (! $receipt) {
+            return;
+        }
 
+        $status = (int) $receipt->approved;
         $customer = User::find($receipt->for);
         if ($status === 1) {
             if ($customer) {
@@ -78,7 +120,7 @@ class AdminReceiptReviewHandler
     private function showReceiptToAdmin(Nutgram $bot, Financial $receipt)
     {
         $user = User::find($receipt->for);
-        $userName = $user ? $user->name . " (@" . ($user->username ?? 'بدون_یوزرنیم') . ")" : 'کاربر نامشخص';
+        $userName = $user ? $user->name . " (@" . ($user->phone ?? $user->email ?? 'بدون_شناسه') . ")" : 'کاربر نامشخص';
         $amount = number_format($receipt->price);
         $jalaliDate = Jalalian::forge($receipt->created_at)->format('Y/m/d - H:i');
 
@@ -92,8 +134,8 @@ class AdminReceiptReviewHandler
                 InlineKeyboardButton::make('❌ رد فیش', callback_data: "admin_handle_receipt:{$receipt->id}:reject")
             )->addRow(InlineKeyboardButton::make('🏠 انصراف و بازگشت به منو', callback_data: 'back_to_admin_menu'));
 
-        $filePath = storage_path('app/public/' . $receipt->attachment);
-        if (file_exists($filePath)) {
+        $filePath = \App\Support\AttachmentPath::diskPath($receipt->attachment);
+        if ($filePath && file_exists($filePath)) {
             $bot->sendPhoto(\SergiX44\Nutgram\Telegram\Types\Internal\InputFile::make($filePath), caption: $caption, parse_mode: 'HTML', reply_markup: $keyboard);
         } else {
             $bot->sendMessage($caption . "\n⚠️ <i>تصویر فیش در سرور یافت نشد.</i>", parse_mode: 'HTML', reply_markup: $keyboard);

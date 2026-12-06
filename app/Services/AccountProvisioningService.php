@@ -22,7 +22,10 @@ class AccountProvisioningService
     public function prepareAccountData($group, $user, $phone = null, $overrides = [])
     {
         // اگر در overrides یوزر و پسورد پاس داده شده بود از آن استفاده کن، در غیر این صورت رندوم بساز
-        $vpnUsername = $overrides['username'] ?? 'usr_' . strtolower(Str::random(6));
+        $vpnUsername = (string) ($overrides['username'] ?? 'usr_' . strtolower(Str::random(6)));
+        if (! preg_match('/^[A-Za-z0-9_-]{1,20}$/', $vpnUsername)) {
+            throw new \InvalidArgumentException('نام کاربری VPN فقط می‌تواند شامل حروف انگلیسی، عدد، خط تیره و زیرخط باشد (حداکثر ۲۰ کاراکتر).');
+        }
         $vpnPassword = $overrides['password'] ?? Str::random(8);
 
         // تشخیص نوع سرویس (امکان override کردن)
@@ -34,7 +37,14 @@ class AccountProvisioningService
         if ($serviceGroup === 'wireguard') {
             // اگر نماینده سرور خاصی را انتخاب کرده بود
             if (isset($overrides['wg_server_id'])) {
-                $finalWgServerId = $overrides['wg_server_id'];
+                $server = \App\Models\Nas::whereKey($overrides['wg_server_id'])
+                    ->where('is_enabled', 1)
+                    ->supportsProtocol('wireguard')
+                    ->first();
+                if (! $server) {
+                    throw new \Exception('سرور وایرگارد انتخاب‌شده معتبر یا فعال نیست.');
+                }
+                $finalWgServerId = $server->id;
             } else {
                 // یافتن خلوت‌ترین سرور به صورت خودکار
                 $finalWgServerId = \App\Models\Nas::where('is_enabled', 1)
@@ -102,8 +112,7 @@ class AccountProvisioningService
 
         $userData = [
             'name'     => $user->name ?? $vpnUsername,
-            'username' => $user->username ?? $vpnUsername,
-            'email'    => $user->email ?? ($vpnUsername . '@cmorgh.com'),
+            'email'    => $user->email ?? (($user->phone ?: $vpnUsername) . '@cmorgh.com'),
             'phone'    => $user->phone ?? null,
             'password' => $vpnPassword,
         ];
@@ -117,23 +126,22 @@ class AccountProvisioningService
     /**
      * ایجاد یکپارچه یوزر لاگین و اکانت VPN
      */
-    public function createFullAccount(array $userData, array $configData, $existingUserId = null,$payFromAgentWallet = true,$payFromUserWallet = true)
+    public function createFullAccount(array $userData, array $configData, $existingUserId = null, $payFromAgentWallet = true, $payFromUserWallet = true, ?int $customerPriceOverride = null)
     {
-        return DB::transaction(function () use ($userData, $configData, $existingUserId, $payFromAgentWallet,$payFromUserWallet) {
+        return DB::transaction(function () use ($userData, $configData, $existingUserId, $payFromAgentWallet, $payFromUserWallet, $customerPriceOverride) {
 
 
             if ($existingUserId) {
                 $user = User::findOrFail($existingUserId);
             } else {
+                $fallbackEmail = ($userData['phone'] ?? Str::random(8)) . '@cmorgh.com';
                 $user = User::create([
-                    'name'     => $userData['name'] ?: $userData['username'],
-                    'username' => $userData['username'],
-                    'email'    => $userData['email'] ?? ($userData['username'] . '@cmorgh.com'),
+                    'name'     => $userData['name'] ?: ($userData['phone'] ?? 'customer'),
+                    'email'    => $userData['email'] ?? $fallbackEmail,
                     'phone'    => $userData['phone'] ?? null,
                     'password' => Hash::make($userData['password']),
                     'role'     => 'customer',
                     'creator'  => (isset($userData['custom_creator']) ? $userData['custom_creator'] : auth()->id()),
-
                 ]);
                 $existingUserId = $user->id;
             }
@@ -160,7 +168,7 @@ class AccountProvisioningService
 
             if ($payFromAgentWallet && $user->creator > 0) {
                 $account_user = Accounts::where('id',$account->id)->first();
-                $paymentResult = VpnManagerService::processCascadePayment($account_user, $find_group, $existingUserId,$payFromUserWallet);
+                $paymentResult = VpnManagerService::processCascadePayment($account_user, $find_group, $existingUserId, $payFromUserWallet, $customerPriceOverride);
                 if (!$paymentResult['status']) {
                     DB::rollBack();
                     return $paymentResult;

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Group;
 use App\Models\Nas;
 use App\Models\Accounts;
+use App\Telegram\Services\BotAuth;
 use App\Telegram\Services\BotMenuService;
 use App\Services\AccountProvisioningService;
 use Illuminate\Support\Facades\Hash;
@@ -33,7 +34,13 @@ class CreateAccountConversation extends Conversation
      */
     public function start(Nutgram $bot)
     {
-        $this->creatorId = User::where('telegram_id', $bot->userId())->value('id');
+        $agent = BotAuth::requireRole($bot, ['agent', 'sub_agent', 'admin', 'manager']);
+        if (! $agent) {
+            $this->end();
+            return;
+        }
+
+        $this->creatorId = $agent->id;
 
         $keyboard = InlineKeyboardMarkup::make()
             ->addRow(
@@ -314,8 +321,13 @@ class CreateAccountConversation extends Conversation
             $this->password = trim($bot->message()?->text ?? '');
         }
 
-        $group = Group::find($this->groupId);
+        $group = Group::where('is_enabled', 1)->find($this->groupId);
         $agent = User::find($this->creatorId);
+        if (! $group || ! $agent || ! in_array($agent->role, ['agent', 'sub_agent', 'admin', 'manager'], true)) {
+            $bot->sendMessage('❌ پکیج یا دسترسی معتبر نیست.');
+            $this->end();
+            return;
+        }
         $costPrice = method_exists($group, 'getFinalPriceFor') ? $group->getFinalPriceFor($agent) : $group->price;
         $customerName = $this->customerId === 'me' ? '🗂️ آرشیو خودم' : $this->newCustomerName;
 
@@ -387,13 +399,12 @@ class CreateAccountConversation extends Conversation
                 if ($this->customerId === 'me') {
                     $targetUser = User::firstOrCreate(
                         ['creator' => $agent->id, 'role' => 'customer', 'email' => 'archive_' . $agent->id . '@local.system'],
-                        ['name' => '🗂️ آرشیو اکانت‌های من', 'username' => 'archive_agent_' . $agent->id, 'password' => Hash::make(Str::random(16)), 'is_active' => 1]
+                        ['name' => '🗂️ آرشیو اکانت‌های من', 'password' => Hash::make(Str::random(16)), 'is_active' => 1]
                     );
                     $existingUserId = $targetUser->id;
                 } elseif ($this->customerId === 'new') {
                     $targetUser = new User([
                         'name'     => $this->newCustomerName,
-                        'username' => $this->newCustomerPhone ?? Str::random(10),
                         'phone'    => $this->newCustomerPhone,
                         'role'     => 'customer',
                         'creator'  => $agent->id,
@@ -412,7 +423,7 @@ class CreateAccountConversation extends Conversation
                     $preparedData['userData'],
                     $preparedData['configData'],
                     $existingUserId,
-                    ($agent->role === 'manager' || $agent->admin) ? false : true,
+                    in_array($agent->role, ['manager', 'admin'], true) ? false : true,
                     false
                 );
 

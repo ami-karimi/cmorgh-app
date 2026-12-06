@@ -7,12 +7,13 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use App\Models\AuditLog;
 use App\Models\Financial;
 use App\Models\User;
 use App\Models\AgentBankAccount;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Services\TelegramNotificationService;
+use App\Services\Telegram\ReceiptNotifier;
 use App\Models\TopupRequest;
 
 #[Title('مدیریت مالی | پنل نمایندگی')]
@@ -190,7 +191,10 @@ class FinancialManager extends Component
         $bankAccount = null;
 
         if ($user->creator) {
-            $bankAccount = AgentBankAccount::where('user_id', $user->creator)->first();
+            $bankAccount = AgentBankAccount::where('user_id', $user->creator)
+                ->where('is_show', 1)
+                ->where('type', 'card')
+                ->first();
         }
 
         if (!$bankAccount) {
@@ -210,7 +214,7 @@ class FinancialManager extends Component
     public function submitMyReceipt()
     {
         $this->validate([
-            'myAmount' => 'required|numeric|min:1000',
+            'myAmount' => 'required|integer|min:1000|max:100000000',
             'myReceipt' => 'required|image|max:2048',
             'myDescription' => 'nullable|string|max:255',
         ]);
@@ -222,15 +226,14 @@ class FinancialManager extends Component
             'creator' => $agent->id,
             'for' => $agent->id,
             'type' => 'plus',
-            'price' => $this->myAmount,
+            'price' => (int) $this->myAmount,
             'description' => $this->myDescription ?? 'ثبت فیش واریزی',
             'attachment' => $path,
             'approved' => 0,
         ]);
 
         try {
-            $notificationService = new TelegramNotificationService();
-            $notificationService->notifyNewReceipt($receipt);
+            (new ReceiptNotifier())->notifyNewReceipt($receipt);
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error('خطا در ارسال نوتیف تلگرام: ' . $e->getMessage());
         }
@@ -267,45 +270,34 @@ class FinancialManager extends Component
             return;
         }
 
-        // بررسی موجودی کافی
-        if ($this->subType === 'plus' && $agent->balance < $this->subAmount) {
-            $this->addError('subAmount', 'موجودی کیف پول شما برای این شارژ کافی نیست!');
+        try {
+            DB::transaction(function () use ($agent, $subAgent) {
+                $child = User::lockForUpdate()->findOrFail($subAgent->id);
+                $amount = (int) $this->subAmount;
+
+                // Manual adjustment is an allowance, not a wallet transfer.
+                // The upline agent is charged only when the sub-agent buys.
+                if ($this->subType === 'plus') {
+                    Financial::create([
+                        'creator' => $agent->id, 'for' => $child->id, 'type' => 'plus', 'price' => $amount,
+                        'description' => $this->subDescription ?? 'افزایش موجودی زیرنماینده',
+                        'approved' => 1, 'entry_kind' => 'wallet_adjustment',
+                    ]);
+                } else {
+                    if (Financial::lockedBalance($child->id) < $amount) {
+                        throw new \RuntimeException('موجودی کیف پول زیرنماینده برای این کسر کافی نیست!');
+                    }
+                    Financial::create([
+                        'creator' => $agent->id, 'for' => $child->id, 'type' => 'minus', 'price' => $amount,
+                        'description' => $this->subDescription ?? 'کسر از موجودی زیرنماینده',
+                        'approved' => 1, 'entry_kind' => 'wallet_adjustment',
+                    ]);
+                }
+            });
+        } catch (\Throwable $e) {
+            $this->addError('subAmount', $e->getMessage());
             return;
         }
-
-        if ($this->subType === 'minus' && $subAgent->balance < $this->subAmount) {
-            $this->addError('subAmount', 'موجودی کیف پول زیرنماینده برای این کسر کافی نیست!');
-            return;
-        }
-
-        DB::transaction(function () use ($agent, $subAgent) {
-            // ۱. ثبت تراکنش برای زیرنماینده
-            Financial::create([
-                'creator' => $agent->id,
-                'for' => $this->subAgentId,
-                'type' => $this->subType,
-                'price' => $this->subAmount,
-                'description' => $this->subDescription ?? 'شارژ مستقیم توسط نماینده ارشد',
-                'approved' => 1,
-            ]);
-
-            /*
-            // ۲. تراکنش برای نماینده
-            $agentTransactionType = $this->subType === 'plus' ? 'minus' : 'plus';
-            $agentDesc = $this->subType === 'plus'
-                ? "انتقال شارژ به زیرنماینده ({$subAgent->name})"
-                : "کسر از زیرنماینده و بازگشت به کیف پول ({$subAgent->name})";
-
-            Financial::create([
-                'creator' => $agent->id,
-                'for' => $agent->id,
-                'type' => $agentTransactionType,
-                'price' => $this->subAmount,
-                'description' => $agentDesc,
-                'approved' => 1,
-            ]);
-            */
-        });
 
         $this->reset(['subAgentId', 'subAmount', 'subDescription', 'subType']);
         $this->dispatch('toast', [
@@ -318,6 +310,11 @@ class FinancialManager extends Component
     // ==========================================
     // 🟢 ۳. باز کردن مودال بررسی فیش
     // ==========================================
+    public function previewReceipt($transactionId): void
+    {
+        $this->openReviewModal($transactionId);
+    }
+
     public function openReviewModal($transactionId)
     {
         $transaction = Financial::findOrFail($transactionId);
@@ -348,70 +345,53 @@ class FinancialManager extends Component
     // ==========================================
     public function toggleSubAgentReceipt($transactionId, $status)
     {
-        $transaction = Financial::findOrFail($transactionId);
         $agent = Auth::user();
 
-        // بررسی امنیتی
-        $isMySubAgent = User::where('creator', $agent->id)
-            ->where('id', $transaction->for)
-            ->exists();
+        try {
+            DB::transaction(function () use ($transactionId, $status, $agent) {
+                $transaction = Financial::lockForUpdate()->findOrFail($transactionId);
+                $child = User::where('creator', $agent->id)
+                    ->whereIn('role', ['sub_agent', 'customer'])
+                    ->find($transaction->for);
 
-        if (!$isMySubAgent) {
-            $this->dispatch('toast', [
-                'type' => 'error',
-                'title' => 'خطا',
-                'message' => 'شما مجاز به تایید این فیش نیستید.'
-            ]);
-            $this->isReviewModalOpen = false;
-            return;
-        }
+                if (! $child) {
+                    throw new \RuntimeException('شما مجاز به بررسی این فیش نیستید.');
+                }
+                if ($transaction->type !== 'plus') {
+                    throw new \RuntimeException('فقط فیش‌های واریزی قابل بررسی هستند.');
+                }
+                if ((int) $transaction->approved !== 0) {
+                    throw new \RuntimeException('این فیش قبلاً بررسی شده است.');
+                }
 
-        // رد کردن (status = 2)
-        if ($status == 2) {
-            $transaction->update(['approved' => 2]);
-            $this->isReviewModalOpen = false;
-            $this->dispatch('toast', [
-                'type' => 'success',
-                'title' => 'فیش رد شد',
-                'message' => 'درخواست فیش با موفقیت رد شد.'
-            ]);
-            return;
-        }
+                $newStatus = ((int) $status === 1) ? 1 : 2;
+                $oldStatus = $transaction->approved;
 
-        // تایید (status = 1)
-        if ($status == 1 && $transaction->approved == 0) {
-            if ($agent->balance < $transaction->price) {
-                /*
-                $this->dispatch('toast', [
-                    'type' => 'error',
-                    'title' => 'موجودی کافی نیست',
-                    'message' => 'موجودی شما برای تایید این فیش کافی نیست.'
+                // Receipt confirmation credits the child; the agent is charged
+                // wholesale only when that child actually buys a plan.
+                $transaction->update(['approved' => $newStatus]);
+
+                AuditLog::create([
+                    'user_id' => $agent->id,
+                    'action' => $newStatus === 1 ? 'approve_receipt' : 'reject_receipt',
+                    'entity' => 'financial',
+                    'entity_id' => $transaction->id,
+                    'old_value' => ['approved' => $oldStatus],
+                    'new_value' => ['approved' => $newStatus],
                 ]);
-                return;
-                */
-            }
-
-            DB::transaction(function () use ($agent, $transaction) {
-                $transaction->update(['approved' => 1]);
-                /*
-                Financial::create([
-                    'creator' => $agent->id,
-                    'for' => $agent->id,
-                    'type' => 'minus',
-                    'price' => $transaction->price,
-                    'description' => "تایید فیش و کسر مبلغ برای زیرنماینده (#{$transaction->for})",
-                    'approved' => 1,
-                ]);
-                */
             });
-
+        } catch (\Throwable $e) {
+            $this->addError('subAmount', $e->getMessage());
             $this->isReviewModalOpen = false;
-            $this->dispatch('toast', [
-                'type' => 'success',
-                'title' => 'فیش تایید شد',
-                'message' => 'فیش تایید شد و مبلغ از کیف پول شما کسر و به زیرنماینده منتقل گردید.'
-            ]);
+            return;
         }
+
+        $this->isReviewModalOpen = false;
+        $this->dispatch('toast', [
+            'type' => 'success',
+            'title' => ((int) $status === 1) ? 'فیش تایید شد' : 'فیش رد شد',
+            'message' => ((int) $status === 1) ? 'فیش تایید شد.' : 'درخواست فیش رد شد.',
+        ]);
     }
 
     // ==========================================

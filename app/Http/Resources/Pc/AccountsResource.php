@@ -39,7 +39,7 @@ class AccountsResource extends JsonResource
             'expiration_date' => $expirationDate,          // مثال: ۱۴۰۴/۰۶/۱۲
             'expiration_date_time' => $expirationDate . ' ' . $this->formatTime($this->expire_date), // ۱۴۰۴/۰۶/۱۲ ۲۳:۵۹
             'days_remaining' => $daysRemaining,             // مثال: ۲۴
-            'is_expired' => $daysRemaining < 0 || $this->expired == 1,
+            'is_expired' => $this->expire_date ? ($daysRemaining < 0 || $this->expired == 1) : false,
 
             'traffic_remaining' => $trafficRemaining,
             'traffic_used' => $this->usage ?? 0,
@@ -48,7 +48,7 @@ class AccountsResource extends JsonResource
 
             'service_group' => $this->service_group,
             'multi_login' => $this->multi_login,
-            'is_online' => (bool) $this->is_online,
+            'is_online' => (bool) $this->getIsOnlineAttribute(),
             'wireguard_config' => $isWireguard ? $this->getWireguardConfig() : false,
 
             'pivot' => $this->when($this->pivot, function () {

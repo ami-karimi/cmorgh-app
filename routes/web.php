@@ -8,13 +8,18 @@ use App\Livewire\Admin\BackupManager;
 
 
 Route::get('/', [\App\Http\Controllers\WelcomeController::class,'index'])->name('main');
-Route::get('/convert', [\App\Http\Controllers\WelcomeController::class,'convert'])->name('convert');
 
 Route::get('/downloads', \App\Livewire\User\DownloadLibrary::class)->name('downloads.index');
 Route::get('/downloads/{slug}/file', [\App\Http\Controllers\DownloadCenterController::class, 'download'])->middleware('throttle:60,1')->name('downloads.file');
 Route::get('/downloads/{slug}', [\App\Http\Controllers\DownloadCenterController::class, 'show'])->name('downloads.show');
 
-Route::get('/sub/{hash}', \App\Livewire\User\PublicAccountView::class)->name('public.account.show');
+Route::get('/sub/{hash}', \App\Livewire\User\PublicAccountView::class)->middleware('throttle:60,1')->name('public.account.show');
+
+// One-click login from the Telegram bot. The token is random, hashed at rest,
+// short-lived, single-use, and rate-limited.
+Route::get('/telegram/panel-login/{token}', \App\Http\Controllers\TelegramPanelLoginController::class)
+    ->middleware('throttle:10,1')
+    ->name('telegram.panel.login');
 
 
 Route::middleware('guest')->group(function () {
@@ -25,20 +30,27 @@ Route::middleware('guest')->group(function () {
 use Illuminate\Support\Facades\File;
 
 Route::get('/download-wg/{profile}', function ($profile) {
+    // این مسیر عمداً عمومی است تا کاربر بدون ورود کانفیگ را بگیرد.
+    // فقط نام فایل اعتبارسنجی می‌شود تا path traversal و فایل‌های غیرکانفیگ مسدود شوند.
+    $profile = basename((string) $profile);
+    if (! preg_match('/^[A-Za-z0-9_-]{1,80}$/', $profile)) {
+        abort(404, 'فایل کانفیگ یافت نشد.');
+    }
+
     $path = public_path('configs/' . $profile . '.conf');
 
     if (!File::exists($path)) {
         abort(404, 'فایل کانفیگ یافت نشد.');
     }
 
-    // اجبار مرورگر به دانلود فایل بدون تغییر پسوند
     $headers = [
         'Content-Type' => 'application/octet-stream',
         'Cache-Control' => 'no-store, no-cache',
+        'X-Content-Type-Options' => 'nosniff',
     ];
 
     return response()->download($path, $profile . '.conf', $headers);
-})->name('download.wg.config');
+})->middleware('throttle:60,1')->name('download.wg.config');
 
 
 
@@ -52,7 +64,9 @@ Route::middleware(['auth'])->group(function () {
     })->name('logout');
 
     Route::post('/impersonation/leave', [\App\Http\Controllers\ImpersonationController::class, 'leave'])->name('impersonation.leave');
-    Route::get('/dashboard')->name('user.dashboard');
+    Route::get('/dashboard', function () {
+        return redirect(auth()->user()->dashboard_url);
+    })->name('user.dashboard');
 
     Route::get('/support', \App\Livewire\User\SupportCenter::class)->middleware('auth')->name('support.index');
 
@@ -68,6 +82,8 @@ Route::middleware(['auth', 'is_customer'])->prefix('customer')->name('customer.'
     })->name('logout');
 
     Route::get('/dashboard', \App\Livewire\Customer\Dashboard::class)->name('dashboard');
+    Route::get('/services', \App\Livewire\Customer\Dashboard::class)->name('services');
+    Route::get('/account', \App\Livewire\Customer\Account::class)->name('account');
     Route::get('/my-orders', \App\Livewire\Customer\MyOrders::class)->name('orders');
     Route::get('/wallet', \App\Livewire\Customer\Wallet::class)->name('wallet');
 
@@ -125,8 +141,8 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
     Route::get('/accounts/{id}',\App\Livewire\Admin\AccountDetails::class)->name('accounts.show');
     Route::get('/users',\App\Livewire\Admin\UserManager::class)->name('users.index');
     Route::get('/settings',\App\Livewire\Admin\SiteSettings::class)->name('settings');
+    Route::get('/notification-settings',\App\Livewire\Admin\NotificationSettings::class)->name('notifications.settings');
     Route::get('/manage-charges',\App\Livewire\Admin\ManageCharges::class)->name('manage_charges');
-    Route::get('/users/{id}',\App\Livewire\Admin\UserDetails::class)->name('users.show');
     Route::get('/users/{id}',\App\Livewire\Admin\UserDetails::class)->name('users.show');
     Route::get('/backups', BackupManager::class)->name('backups');
 
@@ -136,4 +152,3 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
 
 
 });
-

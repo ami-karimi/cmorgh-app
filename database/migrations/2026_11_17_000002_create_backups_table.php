@@ -8,12 +8,14 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('backups')) {
+            return;
+        }
+
         Schema::create('backups', function (Blueprint $table) {
             $table->id();
 
             $table->string('type');
-            // mikrotik_binary | mikrotik_export | database
-
             $table->unsignedBigInteger('device_id')->nullable();
             $table->string('device_name')->nullable();
 
@@ -27,8 +29,6 @@ return new class extends Migration
             $table->boolean('encrypted')->default(false);
 
             $table->string('status')->default('queued');
-            // queued | running | success | failed | expired
-
             $table->text('error_message')->nullable();
             $table->timestamp('started_at')->nullable();
             $table->timestamp('finished_at')->nullable();

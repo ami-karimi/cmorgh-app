@@ -12,7 +12,7 @@
                     <p class="commerce-hint text-center mt-3">حداقل شارژ ۱٬۰۰۰ تومان · مهلت واریز ۲۰ دقیقه</p>
                 </form>
             @else
-                <div wire:poll.5s="checkStatus" class="commerce-body">
+                <div @if($topup->status === 'pending') wire:poll.5s="checkStatus" @endif class="commerce-body">
                     <div class="flex items-center justify-between gap-3 mb-5"><span class="text-[11px] text-zinc-500">درخواست #{{ $topup->id }}</span><span class="commerce-badge {{ $topup->status === 'completed' ? 'commerce-badge-success' : ($topup->status === 'pending' ? 'commerce-badge-warning' : 'commerce-badge-muted') }}">{{ ['pending'=>'در انتظار پرداخت','completed'=>'تأیید شده','rejected'=>'رد شده','expired'=>'لغو / منقضی شده'][$topup->status] ?? 'در حال بررسی' }}</span></div>
                     @if($topup->status === 'pending')
                         <div class="commerce-pay-amount"><span>مبلغ دقیق واریز</span><strong>{{ number_format($topup->payable_amount / 10) }} <small>تومان</small></strong><p>شناسه یکتای واریز در این مبلغ لحاظ شده است.</p></div>

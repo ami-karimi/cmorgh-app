@@ -14,18 +14,22 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $request->validate([
-            'username' => 'required|string',
+            'email' => 'required_without:username|nullable|string|email',
+            // Legacy desktop clients send "username"; treat it as email.
+            'username' => 'required_without:email|nullable|string',
             'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $request->username)
+        $identifier = (string) ($request->input('email') ?: $request->input('username'));
+
+        $user = User::where('email', $identifier)
             ->where('role', 'customer')
             ->where('is_active', 1)
             ->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
             throw ValidationException::withMessages([
-                'username' => ['اطلاعات وارد شده صحیح نیست.'],
+                'email' => ['اطلاعات وارد شده صحیح نیست.'],
             ]);
         }
 
@@ -37,7 +41,7 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'username' => $user->username ?? $user->email,
+                'phone' => $user->phone,
             ]
         ]);
     }
@@ -61,15 +65,14 @@ class AuthController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
-            'username' => 'required|string|max:255|unique:users',
             'password' => 'required|string|min:8',
         ]);
 
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
-            'username' => $request->username,
             'password' => Hash::make($request->password),
+            'role' => 'customer',
         ]);
 
         $token = $user->createToken('vpn-app')->plainTextToken;

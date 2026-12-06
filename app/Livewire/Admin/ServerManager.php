@@ -89,12 +89,12 @@ class ServerManager extends Component
             'ipaddress' => 'required|string|max:255',
             'server_type' => 'required|array|min:1',
             'flag_file' => 'nullable|image|max:1024', // حداکثر 1 مگابایت برای عکس
-            'openvpn_file' => 'nullable|file|max:2048', // برای فایل پروفایل
+            'openvpn_file' => 'nullable|file|max:2048|extensions:ovpn,txt', // فقط پروفایل متنی
         ]);
 
 // آپلود مستقیم عکس پرچم در پوشه public/flags
         if ($this->flag_file) {
-            $flagName = time() . '_' . $this->flag_file->getClientOriginalName();
+            $flagName = \Illuminate\Support\Str::uuid() . '.' . ($this->flag_file->guessExtension() ?: 'png');
             $destinationPath = public_path('flags');
 
             // اگر پوشه وجود نداشت، خودش می‌سازد
@@ -108,7 +108,8 @@ class ServerManager extends Component
 
         // آپلود مستقیم فایل OpenVPN در پوشه public/openvpn_profiles
         if ($this->openvpn_file) {
-            $ovpnName = time() . '_' . $this->openvpn_file->getClientOriginalName();
+            // Server-generated name only: a client filename can end in .php and execute.
+            $ovpnName = \Illuminate\Support\Str::uuid() . '.ovpn';
             $ovpnPath = public_path('openvpn_profiles');
 
             File::ensureDirectoryExists($ovpnPath);

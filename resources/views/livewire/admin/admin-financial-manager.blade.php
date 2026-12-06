@@ -259,7 +259,7 @@
                         @if(!empty($searchedForUsers))
                             <div x-show="open" class="absolute z-50 right-0 left-0 mt-1 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-zinc-800">
                                 @foreach($searchedForUsers as $u)
-                                    <button type="button" wire:click="selectForUser({{ $u->id }}, '{{ $u->name }}', '{{ $u->phone }}')" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-800 transition flex justify-between items-center text-xs">
+                                    <button type="button" wire:click="selectForUser({{ $u->id }})" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-800 transition flex justify-between items-center text-xs">
                                         <span class="font-bold text-white">{{ $u->name }}</span>
                                         <span class="text-zinc-500 font-mono" dir="ltr">{{ $u->phone ?? $u->email }}</span>
                                     </button>
@@ -285,7 +285,7 @@
                         @if(!empty($searchedCreatorUsers))
                             <div x-show="open" class="absolute z-50 right-0 left-0 mt-1 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-zinc-800">
                                 @foreach($searchedCreatorUsers as $u)
-                                    <button type="button" wire:click="selectCreatorUser({{ $u->id }}, '{{ $u->name }}', '{{ $u->role }}')" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-800 transition flex justify-between items-center text-xs">
+                                    <button type="button" wire:click="selectCreatorUser({{ $u->id }})" @click="open = false" class="w-full text-right p-3 hover:bg-zinc-800 transition flex justify-between items-center text-xs">
                                         <span class="font-bold text-white">{{ $u->name }}</span>
                                         <span class="text-brand-400 text-[10px]">({{ $u->role }})</span>
                                     </button>

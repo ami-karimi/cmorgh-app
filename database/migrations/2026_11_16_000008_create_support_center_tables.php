@@ -1,67 +1,68 @@
 <?php
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+
 return new class extends Migration {
     public function up(): void {
-        Schema::create('support_categories', function (Blueprint $t) {
-            $t->id(); $t->string('name'); $t->string('slug')->unique(); $t->string('audience')->default('all');
-            $t->string('icon')->nullable(); $t->text('description')->nullable(); $t->boolean('is_active')->default(true); $t->unsignedInteger('sort_order')->default(0); $t->timestamps();
-        });
-        Schema::create('support_faqs', function (Blueprint $t) {
-            $t->id(); $t->foreignId('category_id')->nullable()->constrained('support_categories')->nullOnDelete();
-            $t->string('question'); $t->longText('answer'); $t->string('platform')->nullable(); $t->string('protocol')->nullable();
-            $t->json('keywords')->nullable(); $t->string('action_url')->nullable(); $t->boolean('is_published')->default(true); $t->unsignedInteger('sort_order')->default(0); $t->unsignedInteger('views')->default(0); $t->timestamps();
-            $t->index(['is_published','category_id']);
-        });
-        Schema::create('support_tickets', function (Blueprint $t) {
-            $t->id();
+        if (! Schema::hasTable('support_categories')) {
+            Schema::create('support_categories', function (Blueprint $table) {
+                $table->id(); $table->string('name'); $table->string('slug')->unique(); $table->string('audience')->default('all');
+                $table->string('icon')->nullable(); $table->text('description')->nullable(); $table->boolean('is_active')->default(true); $table->unsignedInteger('sort_order')->default(0); $table->timestamps();
+            });
+        }
 
-            $t->string('number', 32)->unique();
+        if (! Schema::hasTable('support_faqs')) {
+            Schema::create('support_faqs', function (Blueprint $table) {
+                $table->id(); $table->foreignId('category_id')->nullable()->constrained('support_categories')->nullOnDelete();
+                $table->string('question'); $table->longText('answer'); $table->string('platform')->nullable(); $table->string('protocol')->nullable();
+                $table->json('keywords')->nullable(); $table->string('action_url')->nullable(); $table->boolean('is_published')->default(true); $table->unsignedInteger('sort_order')->default(0); $table->unsignedInteger('views')->default(0); $table->timestamps();
+                $table->index(['is_published','category_id']);
+            });
+        }
 
-            $t->foreignId('user_id')
-                ->constrained('users')
-                ->cascadeOnDelete();
+        if (! Schema::hasTable('support_tickets')) {
+            Schema::create('support_tickets', function (Blueprint $table) {
+                $table->id();
+                $table->string('number', 32)->unique();
+                $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+                $table->foreignId('category_id')->nullable()->constrained('support_categories')->nullOnDelete();
+                $table->foreignId('account_id')->nullable()->constrained('accounts')->nullOnDelete();
+                $table->unsignedInteger('order_id')->nullable();
+                $table->string('subject');
+                $table->text('initial_message');
+                $table->string('status')->default('new');
+                $table->string('priority')->default('normal');
+                $table->timestamp('last_reply_at')->nullable();
+                $table->timestamp('closed_at')->nullable();
+                $table->timestamps();
+                $table->index(['user_id', 'status']);
+                $table->index(['status', 'priority']);
+            });
+        }
 
-            $t->foreignId('category_id')
-                ->nullable()
-                ->constrained('support_categories')
-                ->nullOnDelete();
+        if (! Schema::hasTable('support_messages')) {
+            Schema::create('support_messages', function (Blueprint $table) {
+                $table->id(); $table->foreignId('ticket_id')->constrained('support_tickets')->cascadeOnDelete();
+                $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+                $table->text('message');
+                $table->boolean('is_internal')->default(false); $table->timestamps();
+                $table->index(['ticket_id','created_at']);
+            });
+        }
 
-            $t->foreignId('account_id')
-                ->nullable()
-                ->constrained('accounts')
-                ->nullOnDelete();
-
-            // عمداً FK سفارش در این migration ساخته نمی‌شود؛ نوع جدول store_orders در نصب‌های legacy متفاوت است.
-            $t->unsignedInteger('order_id')->nullable();
-
-
-            $t->string('subject');
-            $t->text('initial_message');
-
-            $t->string('status')->default('new');
-            $t->string('priority')->default('normal');
-
-            $t->timestamp('last_reply_at')->nullable();
-            $t->timestamp('closed_at')->nullable();
-
-            $t->timestamps();
-
-            $t->index(['user_id', 'status']);
-            $t->index(['status', 'priority']);
-        });
-        Schema::create('support_messages', function (Blueprint $t) {
-            $t->id(); $t->foreignId('ticket_id')->constrained('support_tickets')->cascadeOnDelete();
-            $t->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
-            $t->text('message');
-            $t->boolean('is_internal')->default(false); $t->timestamps();
-            $t->index(['ticket_id','created_at']);
-        });
-        Schema::create('support_attachments', function (Blueprint $t) {
-            $t->id(); $t->foreignId('ticket_id')->constrained('support_tickets')->cascadeOnDelete(); $t->foreignId('message_id')->nullable()->constrained('support_messages')->cascadeOnDelete();
-            $t->foreignId('uploaded_by')->nullable()->constrained('users')->nullOnDelete(); $t->string('path'); $t->string('name'); $t->string('mime')->nullable(); $t->unsignedBigInteger('size')->default(0); $t->timestamps();
-        });
+        if (! Schema::hasTable('support_attachments')) {
+            Schema::create('support_attachments', function (Blueprint $table) {
+                $table->id(); $table->foreignId('ticket_id')->constrained('support_tickets')->cascadeOnDelete(); $table->foreignId('message_id')->nullable()->constrained('support_messages')->cascadeOnDelete();
+                $table->foreignId('uploaded_by')->nullable()->constrained('users')->nullOnDelete(); $table->string('path'); $table->string('name'); $table->string('mime')->nullable(); $table->unsignedBigInteger('size')->default(0); $table->timestamps();
+            });
+        }
     }
-    public function down(): void { foreach(['support_attachments','support_messages','support_tickets','support_faqs','support_categories'] as $table) Schema::dropIfExists($table); }
+
+    public function down(): void {
+        foreach (['support_attachments','support_messages','support_tickets','support_faqs','support_categories'] as $table) {
+            Schema::dropIfExists($table);
+        }
+    }
 };

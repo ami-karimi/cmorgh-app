@@ -5,6 +5,7 @@ namespace App\Livewire\Store;
 use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Models\Group;
 use App\Models\User;
 
@@ -85,6 +86,10 @@ class PackageList extends Component
 
     public function render()
     {
+        if (! Schema::hasTable('groups')) {
+            return view('livewire.store.package-list', ['packages' => collect()]);
+        }
+
         // ------------------ منطق فیلتر و قیمت گذاری شما ------------------
         $query = Group::where('is_enabled', 1);
 

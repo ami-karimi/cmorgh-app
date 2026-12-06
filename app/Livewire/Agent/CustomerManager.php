@@ -6,6 +6,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -26,6 +27,7 @@ class CustomerManager extends Component
 
     // متغیرهای فرم ثبت/ویرایش مشتری
     public $isModalOpen = false;
+    #[Locked]
     public $customerId = null;
     public $name, $phone, $email, $password;
     public $is_active = true;
@@ -123,11 +125,16 @@ class CustomerManager extends Component
             $data['password'] = Hash::make($this->password);
         }
 
-        if (!$this->customerId) {
+        if (! $this->customerId) {
             $data['creator'] = Auth::id();
+            User::create($data);
+        } else {
+            // فقط مشتری مستقیم همین نماینده قابل ویرایش است.
+            $customer = User::where('creator', Auth::id())
+                ->where('role', 'customer')
+                ->findOrFail($this->customerId);
+            $customer->update($data);
         }
-
-        User::updateOrCreate(['id' => $this->customerId], $data);
 
         $this->isModalOpen = false;
         session()->flash('message', $this->customerId ? 'اطلاعات مشتری بروزرسانی شد.' : 'مشتری جدید با موفقیت ثبت شد.');

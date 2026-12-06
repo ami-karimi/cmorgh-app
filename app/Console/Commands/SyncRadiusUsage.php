@@ -47,6 +47,7 @@ class SyncRadiusUsage extends Command
             $upload = $findUser->sum('acctinputoctets');
 
             if ($findUser->count() && ($upload + $download) > 0) {
+                $countedIds = $findUser->pluck('radacctid')->all();
                 $item->usage += $download + $upload;
                 $item->download_usage += $download;
                 $item->upload_usage += $upload;
@@ -57,10 +58,9 @@ class SyncRadiusUsage extends Command
                 }
                 $item->save();
 
-                DB::table('radacct')
-                    ->where('username', $item->username)
-                    ->where('saved', 0)
-                    ->update(['saved' => 1]);
+                // Only the closed sessions that were counted are marked; open
+                // sessions must be counted when they close.
+                DB::table('radacct')->whereIn('radacctid', $countedIds)->update(['saved' => 1]);
 
                 $updatedCount++;
             }

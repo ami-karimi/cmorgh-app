@@ -40,12 +40,12 @@ class AnnouncementsManager extends Component
 
     public function delete($id)
     {
-        Announcement::find($id)->delete();
+        Announcement::findOrFail($id)->delete();
     }
 
     public function toggleActive($id)
     {
-        $announcement = Announcement::find($id);
+        $announcement = Announcement::findOrFail($id);
         $announcement->update(['is_active' => !$announcement->is_active]);
     }
 

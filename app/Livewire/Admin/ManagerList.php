@@ -5,6 +5,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\LastBack;
 use Illuminate\Support\Facades\Auth;
@@ -42,9 +43,21 @@ class ManagerList extends Component
             abort(403, 'شما دسترسی ورود به حساب نمایندگان را ندارید.');
         }
 
-        $user = User::whereKey($userId)->whereIn('role', ['agent', 'sub_agent', 'manager', 'admin'])->firstOrFail();
+        // Only operational reseller accounts may be impersonated; never admins/managers.
+        $user = User::whereKey($userId)
+            ->whereIn('role', ['agent', 'sub_agent'])
+            ->where('is_active', 1)
+            ->firstOrFail();
+
         session(['impersonating_admin_id' => auth()->id()]);
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'impersonate',
+            'entity' => 'user',
+            'entity_id' => $user->id,
+        ]);
         Auth::login($user);
+        session()->regenerate();
 
         return match ($user->role) {
             'agent', 'sub_agent' => redirect()->route('reseller.dashboard'),
@@ -56,7 +69,9 @@ class ManagerList extends Component
     {
         if (empty($this->selectedManagers)) return;
 
-        $query = User::whereIn('id', $this->selectedManagers);
+        $query = User::whereIn('id', $this->selectedManagers)
+            ->whereIn('role', ['agent', 'sub_agent'])
+            ->where('id', '!=', auth()->id());
 
         if ($action === 'activate') $query->update(['is_active' => true]);
         if ($action === 'deactivate') $query->update(['is_active' => false]);

@@ -6,14 +6,38 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\View;
+use Livewire\Livewire;
 use App\Models\User;
 use App\Models\StoreOrder;
 use App\Models\Financial;
 use App\Models\Accounts;
+use App\Models\Nas;
+use App\Models\SupportTicket;
+use App\Observers\DashboardCacheObserver;
 use App\Observers\UserObserver;
 use App\Observers\FinancialObserver;
 use App\Observers\StoreOrderObserver;
 use App\Observers\AccountObserver;
+use App\Observers\SupportTicketObserver;
+use App\Observers\TopupRequestObserver;
+use App\Observers\BackupObserver;
+use App\Events\TicketCreated;
+use App\Events\TicketReplied;
+use App\Events\TicketStatusChanged;
+use App\Events\StoreOrderCreated;
+use App\Events\StoreOrderChanged;
+use App\Events\UserRegistered;
+use App\Events\UserBlocked;
+use App\Events\UserRoleChanged;
+use App\Events\TopupRequestStatusChanged;
+use App\Events\BankPaymentNeedsReview;
+use App\Events\BackupFailed;
+use App\Listeners\SendTicketTelegramNotification;
+use App\Listeners\SendOrderTelegramNotification;
+use App\Listeners\SendUserTelegramNotification;
+use App\Listeners\SendPaymentTelegramNotification;
+use App\Listeners\SendBackupTelegramNotification;
+use Illuminate\Support\Facades\Event;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -35,18 +59,52 @@ class AppServiceProvider extends ServiceProvider
 
         Carbon::setLocale('fa');
 
+        // Livewire only replays a small persistent-middleware list on /livewire/update.
+        Livewire::addPersistentMiddleware(\App\Http\Middleware\IsAdmin::class);
+        Livewire::addPersistentMiddleware(\App\Http\Middleware\IsReseller::class);
+        Livewire::addPersistentMiddleware(\App\Http\Middleware\IsCustomer::class);
+
         User::observe(UserObserver::class);
         Financial::observe(FinancialObserver::class);
         StoreOrder::observe(StoreOrderObserver::class);
         Accounts::observe(AccountObserver::class);
+        SupportTicket::observe(SupportTicketObserver::class);
+        \App\Models\TopupRequest::observe(TopupRequestObserver::class);
+        \App\Models\Backup::observe(BackupObserver::class);
+
+        // Operational alerts are registered explicitly so the mapping is
+        // reviewable in one place and does not depend on event discovery.
+        Event::listen(TicketCreated::class, SendTicketTelegramNotification::class);
+        Event::listen(TicketReplied::class, SendTicketTelegramNotification::class);
+        Event::listen(TicketStatusChanged::class, SendTicketTelegramNotification::class);
+        Event::listen(StoreOrderCreated::class, SendOrderTelegramNotification::class);
+        Event::listen(StoreOrderChanged::class, SendOrderTelegramNotification::class);
+        Event::listen(UserRegistered::class, SendUserTelegramNotification::class);
+        Event::listen(UserBlocked::class, SendUserTelegramNotification::class);
+        Event::listen(UserRoleChanged::class, SendUserTelegramNotification::class);
+        Event::listen(TopupRequestStatusChanged::class, SendPaymentTelegramNotification::class);
+        Event::listen(BankPaymentNeedsReview::class, SendPaymentTelegramNotification::class);
+        Event::listen(BackupFailed::class, SendBackupTelegramNotification::class);
+
+        // Any write that changes a dashboard number must invalidate the cached
+        // dashboard payload immediately (see App\Dashboard\DashboardCache).
+        $dashboardCacheObserver = DashboardCacheObserver::class;
+        StoreOrder::observe($dashboardCacheObserver);
+        Financial::observe($dashboardCacheObserver);
+        Accounts::observe($dashboardCacheObserver);
+        SupportTicket::observe($dashboardCacheObserver);
+        Nas::observe($dashboardCacheObserver);
+        User::observe($dashboardCacheObserver);
 
         View::composer('layouts.customer', function ($view) {
             $host = request()->getHost();
             $host = str_replace('www.', '', $host);
 
-            $agent = User::where('custom_domain', $host)
-                ->where('domain_status', 'approved')
-                ->first();
+            $agent = \Illuminate\Support\Facades\Schema::hasTable('users')
+                ? User::where('custom_domain', $host)
+                    ->where('domain_status', 'approved')
+                    ->first()
+                : null;
 
             if(Auth::user()){
                 $agent = auth()->user()->parentAgent;
@@ -73,9 +131,11 @@ class AppServiceProvider extends ServiceProvider
             $host = request()->getHost();
             $host = str_replace('www.', '', $host);
 
-            $agent = User::where('custom_domain', $host)
-                ->where('domain_status', 'approved')
-                ->first();
+            $agent = \Illuminate\Support\Facades\Schema::hasTable('users')
+                ? User::where('custom_domain', $host)
+                    ->where('domain_status', 'approved')
+                    ->first()
+                : null;
             if(Auth::user()){
                 $agent = auth()->user()->parentAgent;
             }
@@ -101,9 +161,11 @@ class AppServiceProvider extends ServiceProvider
             $host = request()->getHost();
             $host = str_replace('www.', '', $host);
 
-            $agent = User::where('custom_domain', $host)
-                ->where('domain_status', 'approved')
-                ->first();
+            $agent = \Illuminate\Support\Facades\Schema::hasTable('users')
+                ? User::where('custom_domain', $host)
+                    ->where('domain_status', 'approved')
+                    ->first()
+                : null;
             if(Auth::user()){
                 $agent = auth()->user()->parentAgent;
             }
@@ -126,7 +188,9 @@ class AppServiceProvider extends ServiceProvider
 
 
         View::composer('layouts.admin', function ($view) {
-            $pendingOrdersCount = StoreOrder::where('status', 'pending')->count();
+            $pendingOrdersCount = \Illuminate\Support\Facades\Schema::hasTable('store_orders')
+                ? StoreOrder::where('status', 'pending')->count()
+                : 0;
 
             $view->with('pendingOrdersCount', $pendingOrdersCount);
         });

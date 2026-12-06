@@ -23,7 +23,7 @@ class SyncWireguardUsage extends Command
         $servers = Nas::where('is_enabled', 1)->supportsProtocol('wireguard')->get();
 
         foreach ($servers as $server) {
-            $this->info("Communicating with the server: {$server->nasname} ({$server->l2tp_address})");
+            $this->info("Communicating with the server: {$server->name} ({$server->l2tp_address})");
 
             try {
                 $wgService = new WireguardService($server);
@@ -88,8 +88,8 @@ class SyncWireguardUsage extends Command
                 $this->info("✔ Traffic {$syncedCount} User on the server  {$server->name} Updated.");
 
             } catch (\Exception $e) {
-                Log::error("Server synchronization error  {$server->nasname}: " . $e->getMessage());
-                $this->error("❌ Server sync failure {$server->nasname}");
+                Log::error("Server synchronization error  {$server->name}: " . $e->getMessage());
+                $this->error("❌ Server sync failure {$server->name}");
             }
         }
 

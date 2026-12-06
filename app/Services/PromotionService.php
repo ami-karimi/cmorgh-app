@@ -10,6 +10,12 @@ use Illuminate\Validation\ValidationException;
 
 class PromotionService
 {
+    /** Unique synthetic reference for bot checkouts (no store_orders row). */
+    public function newReference(): int
+    {
+        return (int) (now()->getTimestampMs() * 100 + random_int(0, 99));
+    }
+
     public function quote(int $amount, ?User $user, ?int $groupId, string $kind, ?string $code = null): array
     {
         $quote = ['original' => $amount, 'discount' => 0, 'total' => $amount, 'promotion_id' => null];

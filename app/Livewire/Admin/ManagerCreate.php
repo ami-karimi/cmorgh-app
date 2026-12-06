@@ -33,6 +33,7 @@ class ManagerCreate extends Component
             'password.min' => 'رمز عبور حداقل ۶ کاراکتر باشد.',
         ]);
 
+        // manager and admin are the same level by product decision.
         $creator = in_array($this->role, ['agent', 'sub_agent'], true) ? auth()->id() : 0;
 
         User::create([

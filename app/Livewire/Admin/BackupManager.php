@@ -526,6 +526,23 @@ class BackupManager extends Component
         );
     }
 
+    public function enableAllDeviceBackups(): void
+    {
+        DeviceBackupSetting::query()->update(['enabled' => true]);
+        session()->flash('message', 'بکاپ همه دستگاه‌ها فعال شد.');
+    }
+
+    public function disableAllDeviceBackups(): void
+    {
+        DeviceBackupSetting::query()->update(['enabled' => false, 'next_run_at' => null]);
+        session()->flash('message', 'بکاپ همه دستگاه‌ها غیرفعال شد.');
+    }
+
+    public function delete($id): void
+    {
+        $this->deleteBackup((int) $id);
+    }
+
     public function deleteBackup(
         int $id,
         BackupStorageService $storage

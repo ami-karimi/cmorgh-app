@@ -159,7 +159,20 @@ class SystemMaintenance extends Component
             return;
         }
 
-        DeleteExpiredUsersJob::dispatch($this->selectedUsers, Auth::id());
+        // Never trust client ids: only accounts that still match the expired rule.
+        $allowedIds = (new SystemCleaner())
+            ->getExpiredUsersQuery()
+            ->whereIn('id', array_slice($this->selectedUsers, 0, 500))
+            ->pluck('id')
+            ->toArray();
+
+        if (empty($allowedIds)) {
+            session()->flash('maintenance_error', 'هیچ‌کدام از موارد انتخاب‌شده هنوز منقضی نیستند.');
+            $this->selectedUsers = [];
+            return;
+        }
+
+        DeleteExpiredUsersJob::dispatch($allowedIds, Auth::id());
 
         $this->jobStatus = 'در حال پردازش...';
         session()->flash('maintenance_message', 'عملیات حذف به صف ارسال شد. نتیجه به زودی اعلام می‌شود.');

@@ -2,6 +2,7 @@
 namespace App\Livewire\Shared;
 use App\Models\UserNotification;
 use App\Models\UserNotificationRead;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 class NotificationBell extends Component
 {
@@ -20,6 +21,13 @@ class NotificationBell extends Component
     }
     public function render()
     {
+        if (! Schema::hasTable('user_notifications')) {
+            return view('livewire.shared.notification-bell', [
+                'notifications' => collect(),
+                'unreadCount' => 0,
+            ]);
+        }
+
         $query = UserNotification::visibleTo(auth()->user());
         $notifications = (clone $query)->latest('id')->limit(12)->get();
         $groupReads = UserNotificationRead::where('user_id', auth()->id())->whereIn('notification_id', $notifications->pluck('id'))->pluck('read_at', 'notification_id');
