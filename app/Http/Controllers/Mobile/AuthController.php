@@ -79,14 +79,14 @@ class AuthController extends Controller
 
             $token = new Tokens();
             $ts = $token->CreateToken($findUser->id);
-            $expire_date = $findUser->expire_date ;
-            if(!$findUser->expire_set){
-                $findUser->expire_set = 1;
-                $findUser->expire_date = Carbon::now()->addMinutes($findUser->exp_val_minute);
-                $expire_date = $findUser->expire_date;
-                $findUser->first_login = Carbon::now();
-                $findUser->save();
-            }
+
+            // First Login belongs to the RADIUS/VPN connection, not to a panel
+            // login. RADIUS writes first_login and expire_date; this endpoint
+            // must never start or extend the service period just because the
+            // customer opened the mobile panel.
+            $expire_date = $findUser->expire_date;
+            $hasExpiry = $expire_date !== null;
+            $noExpire = (string) ($findUser->group->expire_type ?? '') === 'no_expire';
             $left_bandwidth = '∞';
             $total_bandwidth = '∞';
             $usage = '---';
@@ -106,7 +106,7 @@ class AuthController extends Controller
             $onlineCount = Radacct::where('username', $findUser->username)->whereNull('acctstoptime')->count();
 
             $expired = false;
-            if($findUser->expire_set) {
+            if($hasExpiry) {
                 $left_date = Carbon::now()->diffInDays($expire_date, false);
 
                 if($left_date <= 0){
@@ -139,9 +139,9 @@ class AuthController extends Controller
                   'group_name' => $findUser->group->name,
                   'multi_login' => $findUser->multi_login,
                   'online_count' => $onlineCount,
-                  'expire_date' => (!$findUser->expire_set ? 'بعد اولین اتصال' : Carbon::parse($expire_date)->format('Y-m-d H:i')),
-                  'j_expire_date' => (!$findUser->expire_set ? 'بعد اولین اتصال' :  Jalalian::forge($expire_date)->__toString() ),
-                  'left_day' =>  (!$findUser->expire_set ? '--- ' : $left_date),
+                  'expire_date' => ($hasExpiry ? Carbon::parse($expire_date)->format('Y-m-d H:i') : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال')),
+                  'j_expire_date' => ($hasExpiry ? Jalalian::forge($expire_date)->__toString() : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال')),
+                  'left_day' =>  ($hasExpiry ? $left_date : ($noExpire ? 'بدون انقضا' : '--- ')),
                   'left_bandwidth' => $left_bandwidth,
                   'total_bandwidth' => $total_bandwidth,
                   'down_and_up' => $down_and_up,
@@ -244,7 +244,9 @@ class AuthController extends Controller
                 'message' => 'اکانت شما غیرفعال شده است لطفا جهت رفع مشکل با مدیریت تماس بگیرید',
             ]]);
         }
-        $expire_date = $findUser->expire_date ;
+        $expire_date = $findUser->expire_date;
+        $hasExpiry = $expire_date !== null;
+        $noExpire = (string) ($findUser->group->expire_type ?? '') === 'no_expire';
         $total_bandwidth = '∞';
 
         $left_bandwidth = '∞';
@@ -272,7 +274,7 @@ class AuthController extends Controller
 
         $expired = false;
         $left_date = null;
-        if($findUser->expire_set) {
+        if($hasExpiry) {
             $left_date = Carbon::now()->diffInDays($expire_date, false);
 
             if($left_date <= 0){
@@ -300,9 +302,9 @@ class AuthController extends Controller
                 'group_name' => $findUser->group->name,
                 'multi_login' => $findUser->multi_login,
                 'online_count' => $onlineCount,
-                'expire_date' => (!$findUser->expire_set ? 'بعد اولین اتصال' : Carbon::parse($expire_date)->format('Y-m-d H:i')),
-                'j_expire_date' => (!$findUser->expire_set ? 'بعد اولین اتصال' :  Jalalian::forge($expire_date)->__toString() ),
-                'left_day' =>  (!$findUser->expire_set ? '--- ' : $left_date),
+                'expire_date' => ($hasExpiry ? Carbon::parse($expire_date)->format('Y-m-d H:i') : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال')),
+                'j_expire_date' => ($hasExpiry ? Jalalian::forge($expire_date)->__toString() : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال')),
+                'left_day' =>  ($hasExpiry ? $left_date : ($noExpire ? 'بدون انقضا' : '--- ')),
                 'left_bandwidth' => $left_bandwidth,
                 'total_bandwidth' => $total_bandwidth,
                 'down_and_up' => $down_and_up,

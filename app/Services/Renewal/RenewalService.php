@@ -11,6 +11,7 @@ use App\Models\RenewalOperation;
 use App\Models\User;
 use App\Models\WireGuardUsers;
 use App\Services\AccountProvisioningService;
+use App\Services\AccountAuditLogger;
 use App\Services\ActivityLogger;
 use App\Services\VpnManagerService;
 use App\Services\WireguardService;
@@ -357,6 +358,16 @@ class RenewalService
                     1
                 );
 
+                app(AccountAuditLogger::class)->renewal(
+                    $locked,
+                    $actor,
+                    $quote['migration'] ? 'migration' : 'renewal',
+                    $quote['current'],
+                    $quote['target'],
+                    (float) ($quote['pricing']['actor_payable'] ?? 0),
+                    (string) ($options['source'] ?? 'panel')
+                );
+
                 return [
                     'status' => true,
                     'message' => $result['message'],
@@ -394,6 +405,18 @@ class RenewalService
                 } catch (Throwable) {
                     // History must never hide the original failure.
                 }
+            }
+
+            try {
+                app(AccountAuditLogger::class)->write(
+                    $actor,
+                    $initialQuote['migration'] ? 'account.migration_failed' : 'account.renewal_failed',
+                    $account->id,
+                    [],
+                    ['error' => $e->getMessage()]
+                );
+            } catch (Throwable) {
+                // Audit failures must not replace the original error.
             }
 
             return ['status' => false, 'message' => $e->getMessage() ?: 'خطای سیستمی در تمدید سرویس.'];

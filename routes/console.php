@@ -35,6 +35,13 @@ Schedule::command('bank:sync-payment')
     ->onOneServer();
 
 
+/*
+
+Schedule::command('vpn:sync-first-login')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+*/
 
 Schedule::command('vpn:sync-radius-usage')
     ->everyMinute()
