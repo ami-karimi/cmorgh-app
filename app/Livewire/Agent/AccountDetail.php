@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Models\Group;
 use App\Models\Nas;
 use App\Models\Radacct;
-use App\Services\AccountAuditLogger;
 use App\Services\VpnManagerService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -174,9 +173,6 @@ class AccountDetail extends Component
             return;
         }
 
-        $before = $this->account->only(['username', 'name', 'phonenumber', 'creator', 'multi_login']);
-        $passwordChanged = (string) $this->account->password !== (string) $this->password;
-
         // بروزرسانی مشخصات اکانت
         $this->account->update([
             'username'    => $this->username,
@@ -186,15 +182,6 @@ class AccountDetail extends Component
             'creator'     => $this->creator,
             'multi_login' => $this->multi_login,
         ]);
-
-        app(AccountAuditLogger::class)->updated(
-            $this->account->fresh(),
-            auth()->user(),
-            $before,
-            $this->account->fresh()->only(['username', 'name', 'phonenumber', 'creator', 'multi_login']),
-            $passwordChanged,
-            'reseller'
-        );
 
         // ذخیره/ارتباط تک‌کاربره در جدول واسط user_accounts با متد sync
         if ($this->assigned_user_id) {

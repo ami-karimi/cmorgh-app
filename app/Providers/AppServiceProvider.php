@@ -38,6 +38,7 @@ use App\Listeners\SendUserTelegramNotification;
 use App\Listeners\SendPaymentTelegramNotification;
 use App\Listeners\SendBackupTelegramNotification;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -60,6 +61,11 @@ class AppServiceProvider extends ServiceProvider
     {
 
         Carbon::setLocale('fa');
+
+        Gate::define('radius.view', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));
+        Gate::define('radius.manage', fn (User $user) => $user->role === 'admin');
+        Gate::define('radius.audit', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));
+        Gate::define('radius.tools', fn (User $user) => $user->role === 'admin');
 
         // Livewire only replays a small persistent-middleware list on /livewire/update.
         Livewire::addPersistentMiddleware(\App\Http\Middleware\IsAdmin::class);

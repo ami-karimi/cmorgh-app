@@ -14,7 +14,6 @@ use App\Models\UserActivity;
 use App\Models\User;
 use App\Models\Financial;
 use App\Services\WireguardService;
-use App\Services\AccountAuditLogger;
 use App\Services\ActivityLogger;
 use App\Services\VpnManagerService;
 use Illuminate\Support\Facades\DB;
@@ -235,9 +234,6 @@ class AccountDetails extends Component
             return;
         }
 
-        $before = $account->only(['username', 'name', 'phonenumber', 'creator', 'multi_login']);
-        $passwordChanged = (string) $account->password !== (string) $this->password;
-
         // بروزرسانی اکانت اصلی
         $account->update([
             'username' => $this->username,
@@ -249,15 +245,6 @@ class AccountDetails extends Component
             'expire_value' => $this->expire_value,
             'multi_login' => $this->multi_login,
         ]);
-
-        app(AccountAuditLogger::class)->updated(
-            $account->fresh(),
-            auth()->user(),
-            $before,
-            $account->fresh()->only(['username', 'name', 'phonenumber', 'creator', 'multi_login']),
-            $passwordChanged,
-            'admin'
-        );
 
         // بروزرسانی یا تخصیص کاربر (مشتری) در جدول user_accounts
         if ($this->assigned_user_id) {
@@ -280,6 +267,7 @@ class AccountDetails extends Component
             DB::table('user_accounts')->where('account_id', $account->id)->delete();
         }
 
+        ActivityLogger::log($account->id, "مشخصات اکانت توسط ادمین ویرایش شد.");
         $this->isEditModalOpen = false;
         session()->flash('message', 'مشخصات اکانت با موفقیت بروزرسانی شد.');
     }

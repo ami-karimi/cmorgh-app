@@ -7,7 +7,6 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
 use App\Models\Accounts;
 use App\Models\Group;
-use App\Services\AccountAuditLogger;
 use App\Models\User;
 use Carbon\Carbon;
 use Morilog\Jalali\Jalalian;
@@ -235,10 +234,6 @@ class AccountManager extends Component
         ]);
 
         $group = Group::find($this->group_id);
-        $before = $this->accountId
-            ? Accounts::find($this->accountId)?->only(['username', 'name', 'phonenumber', 'creator', 'multi_login'])
-            : null;
-        $oldPassword = $this->accountId ? Accounts::find($this->accountId)?->password : null;
 
         if (! $group || (int) $group->is_enabled !== 1) {
             $this->addError('group_id', 'گروه انتخاب‌شده فعال نیست.');
@@ -275,26 +270,7 @@ class AccountManager extends Component
         }
 
         $account = Accounts::updateOrCreate(['id' => $this->accountId], $data);
-
-        if ($this->accountId && $before) {
-            app(AccountAuditLogger::class)->updated(
-                $account->fresh(),
-                auth()->user(),
-                $before,
-                $account->fresh()->only(['username', 'name', 'phonenumber', 'creator', 'multi_login']),
-                (string) $oldPassword !== (string) $this->password,
-                'admin'
-            );
-        } else {
-            app(AccountAuditLogger::class)->write(
-                auth()->user(),
-                'account.create',
-                $account->id,
-                [],
-                ['username' => $account->username, 'group_id' => $account->group_id, 'service_group' => $account->service_group]
-            );
-            \App\Services\ActivityLogger::log($account->id, 'اکانت توسط ادمین ساخته شد.');
-        }
+        \App\Services\ActivityLogger::log($account->id, $this->accountId ? 'اکانت توسط ادمین ویرایش شد.' : 'اکانت توسط ادمین ساخته شد.');
         session()->flash('message', $this->accountId ? 'اکانت ویرایش شد.' : 'اکانت جدید ساخته شد.');
         $this->resetForm();
     }

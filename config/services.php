@@ -28,6 +28,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'radius' => [
+        'admin_url' => env('RADIUS_ADMIN_URL', 'http://127.0.0.1:8081'),
+        'admin_token' => env('RADIUS_ADMIN_TOKEN', ''),
+        'timeout' => (int) env('RADIUS_ADMIN_TIMEOUT', 3),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

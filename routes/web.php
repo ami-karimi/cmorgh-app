@@ -150,6 +150,23 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
     Route::get('/accounts/{id}/renew', \App\Livewire\Shared\RenewServicePage::class)->name('accounts.renew');
     Route::get('/accounts/{id}',\App\Livewire\Admin\AccountDetails::class)->name('accounts.show');
     Route::get('/users',\App\Livewire\Admin\UserManager::class)->name('users.index');
+    Route::prefix('radius')->name('radius.')->group(function () {
+        Route::get('/overview', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('overview');
+        Route::get('/sessions', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('sessions');
+        Route::get('/authentication', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('authentication');
+        Route::get('/accounting', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('accounting');
+        Route::get('/nas', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('nas');
+        Route::get('/policies', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('policies');
+        Route::get('/multilogin', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('multilogin');
+        Route::get('/infrastructure', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('infrastructure');
+        Route::get('/performance', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('performance');
+        Route::get('/cache', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('cache');
+        Route::get('/workers', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('workers');
+        Route::get('/health', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('health');
+        Route::get('/configuration', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('configuration');
+        Route::get('/audit', \App\Livewire\Admin\Radius\RadiusCenter::class)->name('audit');
+    });
+
     Route::get('/settings',\App\Livewire\Admin\SiteSettings::class)->name('settings');
     Route::get('/notification-settings',\App\Livewire\Admin\NotificationSettings::class)->name('notifications.settings');
     Route::get('/manage-charges',\App\Livewire\Admin\ManageCharges::class)->name('manage_charges');
