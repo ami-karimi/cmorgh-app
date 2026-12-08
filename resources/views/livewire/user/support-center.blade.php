@@ -1,17 +1,651 @@
-<div class="support-page" dir="rtl">
-    <section class="support-hero"><div><span class="support-kicker">مرکز پشتیبانی</span><h1>پاسخ مشکل‌تان را سریع پیدا کنید</h1><p>راهنمای مرتبط را ببینید یا در سه مرحله درخواست پشتیبانی ثبت کنید.</p><div class="support-hero-actions"><a href="#support-ticket-flow" class="support-cta">ثبت تیکت جدید</a>@if(setting('TELEGRAM_SUPPORT'))<a href="{{ setting('TELEGRAM_SUPPORT') }}" target="_blank" rel="noopener" class="support-ghost">پشتیبانی تلگرام</a>@endif</div></div><div class="support-hero-icon">?</div><input wire:model.live.debounce.500ms="search" aria-label="جستجو در سوالات متداول" placeholder="جستجو در سوالات متداول..." class="support-search"></section>
+@php
+    $statuses = \App\Services\SupportService::statuses();
 
-    <section class="support-card support-faq-card"><div class="support-card-head"><div><span class="support-label">راهنمای سریع</span><h2>سوالات متداول</h2></div><span class="support-count">{{ $faqs->count() }} نتیجه</span></div><div class="support-faq-list">@forelse($faqs as $faq)<details class="support-faq" wire:key="faq-{{ $faq->id }}"><summary><span class="support-faq-mark">?</span><span>{{ $faq->question }}</span><b>+</b></summary><div class="support-faq-answer">{{ $faq->answer }}@if($faq->action_url)<a href="{{ $faq->action_url }}">راهنمای مرتبط ←</a>@endif</div></details>@empty<div class="support-empty"><span>⌕</span><p>سوالی با این عبارت پیدا نشد.</p><button wire:click="$set('search','')" class="support-link">نمایش همه سوالات</button></div>@endforelse</div></section>
+    $faDigitMap = [
+        "0" => "۰", "1" => "۱", "2" => "۲", "3" => "۳", "4" => "۴",
+        "5" => "۵", "6" => "۶", "7" => "۷", "8" => "۸", "9" => "۹",
+    ];
+    $fa = fn ($value) => strtr((string) $value, $faDigitMap);
+    $statusClass = fn ($status) => "is-" . str_replace("_", "-", (string) $status);
 
-    <section id="support-ticket-flow" class="support-card support-ticket-flow"><div class="support-card-head"><div><span class="support-label">درخواست پشتیبانی</span><h2>ثبت تیکت مرحله‌ای</h2></div><span class="support-count">مرحله {{ $step }} از ۳</span></div><div class="support-steps"><span class="{{ $step>=1?'active':'' }}"><i>۱</i>موضوع</span><span class="{{ $step>=2?'active':'' }}"><i>۲</i>سرویس</span><span class="{{ $step>=3?'active':'' }}"><i>۳</i>توضیحات</span></div>
-        @if($step===1)<div class="support-flow-panel"><h3>موضوع مشکل را انتخاب کنید</h3><p class="support-muted">با انتخاب موضوع، راهکارها و فرم مناسب نمایش داده می‌شود.</p><div class="support-category-grid">@forelse($categories as $cat)<button wire:click="chooseCategory({{ $cat->id }})" wire:loading.attr="disabled" wire:target="chooseCategory({{ $cat->id }})" class="support-category-card"><span>{{ $cat->icon ?: '◈' }}</span><b>{{ $cat->name }}</b><small>{{ $cat->faqs_count }} راهنمای مرتبط</small><em>←</em></button>@empty<p class="support-muted">هنوز دسته‌بندی‌ای ثبت نشده است.</p>@endforelse</div></div>
-        @elseif($step===2)<div class="support-flow-panel"><button wire:click="backToCategory" class="support-back">← تغییر موضوع</button><h3>سرویس مرتبط را انتخاب کنید</h3><p class="support-muted">اگر مشکل عمومی است، گزینه اول را انتخاب کنید.</p><div class="support-account-grid"><button wire:click="chooseAccount('')" class="support-general-card"><b>درخواست عمومی</b><small>مشکل مربوط به سرویس خاصی نیست</small></button>@forelse($accounts as $account)<button wire:click="chooseAccount({{ $account->id }})" wire:loading.attr="disabled" wire:target="chooseAccount({{ $account->id }})" class="support-account-card"><b dir="ltr">{{ $account->username }}</b><small>{{ $account->group->name ?? 'سرویس' }} · {{ $account->is_enabled?'فعال':'غیرفعال' }}</small></button>@empty<p class="support-muted">سرویس فعالی برای انتخاب وجود ندارد.</p>@endforelse</div></div>
-        @else<div class="support-flow-panel"><button wire:click="backToAccount" class="support-back">← تغییر سرویس</button><h3>توضیحات درخواست</h3><p class="support-muted">مشکل خود را کامل توضیح دهید تا سریع‌تر بررسی شود.</p><input wire:model="subject" placeholder="موضوع درخواست" class="support-input"><textarea wire:model="message" rows="6" placeholder="توضیحات کامل مشکل..." class="support-input"></textarea><div class="support-form-row"><select wire:model="priority" class="support-input"><option value="normal">اولویت عادی</option><option value="high">اولویت بالا</option></select><input wire:model="attachment" type="file" class="support-input"></div><button wire:click="submitTicket" wire:loading.attr="disabled" wire:target="submitTicket" class="support-primary"><span wire:loading.remove wire:target="submitTicket">ثبت درخواست پشتیبانی</span><span wire:loading wire:target="submitTicket">در حال ثبت...</span></button></div>@endif
-    </section>
+    $chatTime = function ($date) use ($fa) {
+        if (! $date) {
+            return "";
+        }
 
-    @if($selected)<section class="support-card"><div class="support-card-head"><div><span class="support-label">پیگیری درخواست</span><h2>#{{ $selected->number }}</h2></div><span class="support-status">{{ $selected->status_label }}</span></div><h3 class="support-ticket-subject">{{ $selected->subject }}</h3><div class="support-messages">@foreach($selected->messages as $msg)<div class="support-message {{ $msg->user_id===auth()->id()?'mine':'' }}"><small>{{ $msg->user->name ?? 'پشتیبانی' }}</small><p>{{ $msg->message }}</p></div>@endforeach</div>@if($selected->status!=='closed')<textarea wire:model="message" rows="3" placeholder="پاسخ خود را بنویسید..." class="support-input"></textarea><button wire:click="reply" class="support-primary mt-3">ارسال پاسخ</button>@endif</section>@endif
+        $carbon = \Carbon\Carbon::parse($date);
 
-    <section class="support-card"><div class="support-card-head"><h2>درخواست‌های اخیر</h2><span class="support-count">{{ $tickets->count() }}</span></div><div class="support-ticket-list">@forelse($tickets as $ticket)<button wire:click="$set('selectedTicket',{{ $ticket->id }})" class="support-ticket"><b>#{{ $ticket->number }}</b><span>{{ $ticket->subject }}</span><small>{{ $ticket->status_label }}</small></button>@empty<p class="support-muted">هنوز درخواستی ثبت نکرده‌اید.</p>@endforelse</div></section>
-<style>
-.support-page{max-width:1120px;margin:0 auto;padding:1rem 0 3rem;color:#e2e8f0}.support-hero{position:relative;display:grid;grid-template-columns:1fr 80px;gap:1.5rem;align-items:center;padding:2rem;border:1px solid #334155;border-radius:1.5rem;background:linear-gradient(110deg,#142a49,#111c2e);overflow:hidden}.support-hero:after{content:'';position:absolute;width:20rem;height:20rem;left:-8rem;top:-10rem;border-radius:50%;background:#3b82f620;filter:blur(55px)}.support-kicker,.support-label{font-size:.7rem;font-weight:800;color:#60a5fa}.support-hero h1{font-size:clamp(1.5rem,3vw,2.2rem);font-weight:900;color:#fff;margin-top:.5rem}.support-hero p,.support-muted{color:#94a3b8;font-size:.8rem;margin-top:.5rem}.support-hero-icon{position:relative;z-index:1;display:grid;width:4.5rem;height:4.5rem;place-items:center;border:1px solid #60a5fa55;border-radius:1.35rem;color:#93c5fd;background:#3b82f61c;font-size:2.2rem;font-weight:900}.support-search{grid-column:1/-1;position:relative;z-index:1;width:100%;padding:.85rem 1rem;border:1px solid #475569;border-radius:.8rem;background:#080f1d;color:#fff;font-size:.85rem}.support-card{padding:1.25rem;margin-top:1.25rem;border:1px solid #243247;border-radius:1.15rem;background:#111c2e;box-shadow:0 12px 35px #00000012}.support-card-head{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem}.support-card h2{font-size:1rem;font-weight:800;color:#f8fafc;margin-top:.25rem}.support-count,.support-status{padding:.3rem .55rem;border:1px solid #334155;border-radius:.5rem;color:#94a3b8;font-size:.65rem}.support-status{color:#6ee7b7;border-color:#10b98144;background:#10b98112}.support-faq-list{margin-top:1rem}.support-faq{border-top:1px solid #243247;padding:.85rem 0}.support-faq summary{display:flex;align-items:center;gap:.7rem;list-style:none;color:#e2e8f0;font-size:.8rem;font-weight:700;cursor:pointer}.support-faq summary::-webkit-details-marker{display:none}.support-faq summary b{margin-right:auto;color:#64748b;font-size:1.1rem;font-weight:400;transition:.2s}.support-faq[open] summary b{color:#60a5fa;transform:rotate(45deg)}.support-faq-mark{display:grid;width:1.65rem;height:1.65rem;place-items:center;border-radius:.5rem;color:#93c5fd;background:#3b82f61a;font-size:.7rem}.support-faq-answer{padding:1rem 2.35rem .25rem;color:#a5b4c9;font-size:.78rem;line-height:2.1;white-space:pre-line}.support-faq-answer a{display:block;color:#60a5fa;margin-top:.5rem}.support-empty{text-align:center;padding:2rem;color:#64748b}.support-empty span{font-size:2rem}.support-link,.support-back{color:#60a5fa;font-size:.75rem;margin-top:.5rem}.support-back{display:block;margin:0 0 1rem}.support-steps{display:flex;gap:0;margin:1.25rem 0 0;border-bottom:1px solid #243247}.support-steps span{display:flex;align-items:center;gap:.45rem;padding:.75rem 1rem;color:#64748b;font-size:.72rem;border-bottom:2px solid transparent}.support-steps span.active{color:#93c5fd;border-bottom-color:#60a5fa}.support-steps i{display:grid;width:1.35rem;height:1.35rem;place-items:center;border-radius:50%;background:#243247;font-style:normal;font-size:.65rem}.support-steps .active i{background:#2563eb;color:#fff}.support-flow-panel{padding:1.5rem 0 .25rem}.support-flow-panel h3{font-size:1rem;color:#fff;font-weight:800}.support-category-grid,.support-account-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;margin-top:1rem}.support-category-card,.support-account-card,.support-general-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;min-height:100px;padding:1rem;border:1px solid #243247;border-radius:.9rem;background:#17253a;text-align:right;color:#e2e8f0;transition:.2s}.support-category-card:hover,.support-account-card:hover,.support-general-card:hover{border-color:#60a5fa;background:#3b82f612;transform:translateY(-2px)}.support-category-card span{font-size:1.35rem}.support-category-card b,.support-account-card b,.support-general-card b{font-size:.78rem}.support-category-card small,.support-account-card small,.support-general-card small{color:#8799b2;font-size:.63rem}.support-category-card em{position:absolute;left:.8rem;bottom:.7rem;color:#60a5fa;font-style:normal}.support-input{width:100%;min-height:44px;padding:.75rem;margin-top:.65rem;border:1px solid #334155;border-radius:.7rem;background:#080f1d;color:#e2e8f0;font-size:.78rem}.support-form-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.support-form-row .support-input{margin-top:.65rem}.support-primary{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:.7rem 1rem;margin-top:.85rem;border:0;border-radius:.7rem;background:#2563eb;color:#fff;font-size:.75rem;font-weight:800;cursor:pointer}.support-primary:hover{background:#1d4ed8}.support-primary:disabled{opacity:.55}.support-ticket-subject{font-size:.85rem;color:#e2e8f0;margin-top:1rem}.support-messages{display:grid;gap:.6rem;max-height:24rem;overflow:auto;margin:1rem 0}.support-message{padding:.75rem;border-radius:.7rem;background:#080f1d;margin-left:2rem}.support-message.mine{background:#3b82f614;margin-left:0;margin-right:2rem}.support-message small{color:#64748b;font-size:.65rem}.support-message p{color:#cbd5e1;font-size:.75rem;line-height:1.9;margin-top:.3rem;white-space:pre-line}.support-ticket-list{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin-top:1rem}.support-ticket{padding:.8rem;border:1px solid #243247;border-radius:.7rem;background:#17253a;text-align:right}.support-ticket b,.support-ticket span,.support-ticket small{display:block}.support-ticket b{color:#60a5fa;font-size:.65rem}.support-ticket span{color:#e2e8f0;font-size:.72rem;margin-top:.2rem}.support-ticket small{color:#64748b;font-size:.6rem;margin-top:.2rem}@media(max-width:800px){.support-hero{padding:1.25rem;grid-template-columns:1fr 60px}.support-hero-icon{width:3.5rem;height:3.5rem}.support-category-grid,.support-account-grid,.support-ticket-list{grid-template-columns:1fr 1fr}.support-form-row{grid-template-columns:1fr}.support-card{padding:1rem}}@media(max-width:500px){.support-category-grid,.support-account-grid,.support-ticket-list{grid-template-columns:1fr}}
-</style><style>.support-hero-actions{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:1rem;position:relative;z-index:1}.support-cta,.support-ghost{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:.6rem 1rem;border-radius:.7rem;font-size:.74rem;font-weight:800;text-decoration:none;transition:.2s}.support-cta{background:#2563eb;color:#fff;box-shadow:0 8px 20px #2563eb33}.support-cta:hover{background:#1d4ed8}.support-ghost{border:1px solid #334155;background:#0b1423;color:#cbd5e1}.support-ghost:hover{border-color:#60a5fa;color:#fff}#support-ticket-flow{scroll-margin-top:92px}.support-steps{overflow-x:auto;scrollbar-width:none}.support-steps::-webkit-scrollbar{display:none}.support-steps span{white-space:nowrap}.support-hero h1,.support-hero p{overflow-wrap:anywhere}@media(max-width:500px){.support-page{padding-bottom:1.5rem}.support-hero{grid-template-columns:1fr}.support-hero-icon{display:none}.support-hero-actions{width:100%}.support-cta,.support-ghost{flex:1}.support-card-head{align-items:flex-start}}</style></div>
+        if ($carbon->isToday()) {
+            return $fa(jdate($date)->format("H:i"));
+        }
+
+        if ($carbon->isYesterday()) {
+            return "دیروز";
+        }
+
+        return $fa(jdate($date)->format("Y/m/d"));
+    };
+
+    $clock = fn ($date) => $date ? $fa(jdate($date)->format("H:i")) : "";
+
+    $dayLabel = function ($date) use ($fa) {
+        $carbon = \Carbon\Carbon::parse($date);
+
+        if ($carbon->isToday()) {
+            return "امروز";
+        }
+
+        if ($carbon->isYesterday()) {
+            return "دیروز";
+        }
+
+        return $fa(jdate($date)->format("Y/m/d"));
+    };
+
+    $previewText = function ($ticket) {
+        $text = $ticket->latestMessage?->message ?? $ticket->initial_message ?? "";
+
+        return \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $text), 46);
+    };
+
+    $previewSender = function ($ticket) {
+        $last = $ticket->latestMessage;
+
+        if (! $last) {
+            return "شما";
+        }
+
+        return $last->user_id === auth()->id() ? "شما" : "پشتیبانی";
+    };
+
+    $avatarPalettes = [
+        ["#5eb5f7", "#2e6fa3"],
+        ["#7dd3a8", "#2f8a63"],
+        ["#f7b955", "#b5761d"],
+        ["#c4a7ff", "#6d4fc9"],
+        ["#ff9db5", "#b84363"],
+        ["#8fd8d2", "#2c7f7a"],
+    ];
+    $avatarFor = fn ($seed) => $avatarPalettes[abs((int) $seed) % count($avatarPalettes)];
+
+    $audiences = [
+        "all" => "همه مخاطبان",
+        "customers" => "مشتریان",
+        "agents" => "نمایندگان",
+    ];
+    $priorities = [
+        "low" => "کم",
+        "normal" => "عادی",
+        "high" => "بالا",
+    ];
+    $stepLabels = [
+        1 => "موضوع",
+        2 => "سرویس",
+        3 => "توضیحات",
+    ];
+
+    $selectedMessages = $selected ? $selected->messages : collect();
+    $totalMessages = $selectedMessages->count();
+    $hasSelection = match ($tab) {
+        "faqs" => $selectedFaq !== null,
+        "new" => true,
+        default => $selected !== null,
+    };
+    $roleLabel = in_array($role, ["admin", "manager"], true)
+        ? "پنل مدیریت"
+        : (in_array($role, ["agent", "sub_agent"], true) ? "پنل نمایندگی" : "پنل کاربری");
+
+    $staffName = function ($message) {
+        $name = $message->user?->name;
+
+        return ($name && ! in_array($name, ["system", "سیستم"], true)) ? $name : "پشتیبانی";
+    };
+@endphp
+
+<div dir="rtl" class="tg-support {{ $roleClass }}">
+    @if(session("success") || session("error"))
+        <div class="tg-toasts" x-data="{ show: true }" x-init="setTimeout(() => show = false, 5200)" x-show="show" x-transition>
+            <div class="tg-toast {{ session("error") ? "is-error" : "" }}" role="status">
+                <span class="tg-toast-icon">
+                    @if(session("error"))
+                        <x-icon name="alert" />
+                    @else
+                        <x-icon name="check" />
+                    @endif
+                </span>
+                <p>{{ session("success") ?? session("error") }}</p>
+                <button type="button" @click="show = false" aria-label="بستن اعلان">
+                    <x-icon name="close" />
+                </button>
+            </div>
+        </div>
+    @endif
+
+    <div class="tg-shell">
+        <aside class="tg-sidebar {{ $hasSelection ? "tg-mobile-hidden" : "" }}" aria-label="فهرست گفتگوهای پشتیبانی">
+            <header class="tg-sidebar-head">
+                <div class="tg-brand-cluster">
+                    <span class="tg-brand-avatar"><x-icon name="support" /></span>
+                    <div class="tg-brand-text">
+                        <h1>پشتیبانی</h1>
+                        <p>{{ $roleLabel }} · همراه سیمرغ</p>
+                    </div>
+                </div>
+
+                <div class="tg-sidebar-actions">
+                    <button type="button" class="tg-icon-btn" wire:click="startNewTicket" aria-label="ثبت تیکت جدید">
+                        <x-icon name="plus" />
+                    </button>
+                </div>
+            </header>
+
+            <nav class="tg-folders" aria-label="بخش‌های پشتیبانی">
+                <button type="button" class="tg-folder {{ $tab === "tickets" ? "is-active" : "" }}" wire:click="showTicketsTab" aria-current="{{ $tab === "tickets" ? "page" : "false" }}">
+                    <x-icon name="chat" />
+                    <span>گفتگوها</span>
+                    <b>{{ $fa($tickets->count()) }}</b>
+                </button>
+                <button type="button" class="tg-folder {{ $tab === "faqs" ? "is-active" : "" }}" wire:click="showFaqsTab" aria-current="{{ $tab === "faqs" ? "page" : "false" }}">
+                    <x-icon name="faq" />
+                    <span>راهنما</span>
+                    <b>{{ $fa($faqs->count()) }}</b>
+                </button>
+                <button type="button" class="tg-folder {{ $tab === "new" ? "is-active" : "" }}" wire:click="startNewTicket" aria-current="{{ $tab === "new" ? "page" : "false" }}">
+                    <x-icon name="plus" />
+                    <span>تیکت جدید</span>
+                </button>
+            </nav>
+
+            @if($tab === "faqs")
+                <div class="tg-search">
+                    <x-icon name="search" />
+                    <input type="search" wire:model.live.debounce.400ms="search" placeholder="جستجو در راهنما..." aria-label="جستجو در راهنمای پشتیبانی">
+                    @if(trim($search) !== "")
+                        <button type="button" class="tg-search-clear" wire:click="clearFaqSearch" aria-label="پاک کردن جستجو">
+                            <x-icon name="close" />
+                        </button>
+                    @endif
+                </div>
+
+                <div class="tg-list-toolbar">
+                    <div class="tg-select-wrap">
+                        <x-icon name="filter" />
+                        <select wire:model.live="faqCategoryId" aria-label="فیلتر دسته‌بندی راهنما">
+                            <option value="">همه دسته‌ها</option>
+                            @foreach($categories as $category)
+                                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <span class="tg-list-count">{{ $fa($faqs->count()) }} راهنما</span>
+                </div>
+
+                <div class="tg-list" wire:loading.class="is-loading" wire:target="search,faqCategoryId,selectFaq">
+                    @forelse($faqs as $faq)
+                        @php $isActive = $selectedFaq && $selectedFaq->id === $faq->id; @endphp
+                        <button type="button" wire:key="faq-row-{{ $faq->id }}" wire:click="selectFaq({{ $faq->id }})" class="tg-chat-row {{ $isActive ? "is-active" : "" }}" aria-current="{{ $isActive ? "true" : "false" }}">
+                            <span class="tg-doc-avatar"><x-icon name="faq" /></span>
+                            <span class="tg-chat-row-main">
+                                <span class="tg-chat-row-top">
+                                    <b class="tg-chat-name">{{ $faq->question }}</b>
+                                    <time>{{ $chatTime($faq->updated_at) }}</time>
+                                </span>
+                                <span class="tg-chat-row-bottom">
+                                    <span class="tg-chat-preview">{{ $faq->category?->name ?? "عمومی" }}</span>
+                                    <span class="tg-pill">راهنما</span>
+                                </span>
+                            </span>
+                        </button>
+                    @empty
+                        <div class="tg-list-empty">
+                            <x-icon name="faq" />
+                            <b>راهنمایی پیدا نشد</b>
+                            <p>عبارت جستجو یا فیلتر دسته‌بندی را تغییر دهید.</p>
+                        </div>
+                    @endforelse
+                </div>
+            @else
+                <div class="tg-list-toolbar">
+                    <span class="tg-list-caption">گفتگوهای پشتیبانی</span>
+                    <span class="tg-list-count">{{ $fa($tickets->count()) }} تیکت</span>
+                </div>
+
+                <div class="tg-list" wire:loading.class="is-loading" wire:target="openTicket,startNewTicket">
+                    @forelse($tickets as $ticket)
+                        @php
+                            $isActive = $selected && $selected->id === $ticket->id;
+                            $av = $avatarFor($ticket->id);
+                            $activity = $ticket->last_reply_at ?? $ticket->updated_at ?? $ticket->created_at;
+                        @endphp
+                        <button type="button" wire:key="ticket-row-{{ $ticket->id }}" wire:click="openTicket({{ $ticket->id }})" class="tg-chat-row {{ $isActive ? "is-active" : "" }}" aria-current="{{ $isActive ? "true" : "false" }}" title="#{{ $ticket->number }} · {{ $ticket->category?->name ?? "عمومی" }}">
+                            <span class="tg-avatar" style="--av1: {{ $av[0] }}; --av2: {{ $av[1] }};">
+                                <x-icon name="support" />
+                            </span>
+                            <span class="tg-chat-row-main">
+                                <span class="tg-chat-row-top">
+                                    <b class="tg-chat-name">{{ $ticket->subject }}</b>
+                                    <time>{{ $chatTime($activity) }}</time>
+                                </span>
+                                <span class="tg-chat-row-bottom">
+                                    <span class="tg-chat-preview"><span class="tg-chat-user">{{ $previewSender($ticket) }}:</span> {{ $previewText($ticket) ?: "بدون پیام" }}</span>
+                                    <span class="tg-status {{ $statusClass($ticket->status) }}">{{ $statuses[$ticket->status] ?? $ticket->status_label }}</span>
+                                </span>
+                            </span>
+                        </button>
+                    @empty
+                        <div class="tg-list-empty">
+                            <x-icon name="inbox" />
+                            <b>هنوز گفتگویی ندارید</b>
+                            <p>برای دریافت پاسخ سریع‌تر، یک تیکت جدید ثبت کنید.</p>
+                            <button type="button" class="tg-btn" wire:click="startNewTicket">
+                                <x-icon name="plus" />
+                                <span>ثبت تیکت جدید</span>
+                            </button>
+                        </div>
+                    @endforelse
+                </div>
+            @endif
+
+            <footer class="tg-sidebar-foot">
+                <span class="tg-foot-dot"></span>
+                <span>{{ $roleLabel }}</span>
+                <span class="tg-foot-spacer"></span>
+                @if($telegramSupport)
+                    <a href="{{ $telegramSupport }}" target="_blank" rel="noopener" class="tg-foot-link">
+                        <x-icon name="send" />
+                        <span>پشتیبانی تلگرام</span>
+                    </a>
+                @else
+                    <span>همراه سیمرغ</span>
+                @endif
+            </footer>
+        </aside>
+
+        <section class="tg-main {{ $hasSelection ? "" : "tg-mobile-hidden" }}" aria-label="پنل پشتیبانی">
+            @if($tab === "tickets")
+                @if($selected)
+                    @php $supportAv = $avatarFor($selected->id); @endphp
+                    <header class="tg-chat-head">
+                        <button type="button" class="tg-icon-btn tg-back-btn" wire:click="backToList" aria-label="بازگشت به فهرست">
+                            <x-icon name="arrow-right" />
+                        </button>
+                        <span class="tg-avatar tg-avatar--head" style="--av1: {{ $supportAv[0] }}; --av2: {{ $supportAv[1] }};">
+                            <x-icon name="support" />
+                        </span>
+                        <div class="tg-chat-head-text">
+                            <h2>پشتیبانی همراه سیمرغ</h2>
+                            <p>
+                                <span class="tg-status-dot {{ $statusClass($selected->status) }}"></span>
+                                <span>{{ $statuses[$selected->status] ?? $selected->status_label }}</span>
+                                <span class="tg-dot-sep">·</span>
+                                <span dir="ltr">#{{ $selected->number }}</span>
+                            </p>
+                        </div>
+                        <div class="tg-head-actions" x-data="{ details: false }" @click.outside="details = false">
+                            <button type="button" class="tg-icon-btn" @click="details = !details" :aria-expanded="details" aria-haspopup="true" aria-label="اطلاعات تیکت">
+                                <x-icon name="more" />
+                            </button>
+                            <div class="tg-menu" x-show="details" x-cloak x-transition.origin.top.left>
+                                <p class="tg-menu-title">اطلاعات تیکت</p>
+                                <div class="tg-menu-meta">
+                                    <span>شماره: <bdi dir="ltr">#{{ $selected->number }}</bdi></span>
+                                    <span>موضوع: {{ $selected->subject }}</span>
+                                    <span>دسته: {{ $selected->category?->name ?? "عمومی" }}</span>
+                                    @if($selected->account)
+                                        <span>سرویس: <bdi dir="ltr">{{ $selected->account->username }}</bdi></span>
+                                    @endif
+                                    <span>اولویت: {{ $priorities[$selected->priority] ?? $selected->priority ?? "عادی" }}</span>
+                                    <span>ایجاد: {{ $fa(jdate($selected->created_at)->format("Y/m/d")) }}</span>
+                                </div>
+                                <div class="tg-menu-sep"></div>
+                                <button type="button" class="tg-menu-item" wire:click="startNewTicket" @click="details = false">
+                                    <x-icon name="plus" />
+                                    <span>ثبت تیکت جدید</span>
+                                </button>
+                                @if($telegramSupport)
+                                    <a href="{{ $telegramSupport }}" target="_blank" rel="noopener" class="tg-menu-item">
+                                        <x-icon name="send" />
+                                        <span>پشتیبانی تلگرام</span>
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
+                    </header>
+
+                    <div class="tg-pinned">
+                        <span class="tg-pinned-icon"><x-icon name="chat" /></span>
+                        <div class="tg-pinned-text">
+                            <span>موضوع تیکت</span>
+                            <b>{{ $selected->subject }}</b>
+                        </div>
+                        <span class="tg-pinned-tag">{{ $selected->category?->name ?? "عمومی" }}</span>
+                    </div>
+
+                    <div class="tg-messages" wire:key="user-support-messages-{{ $selected->id }}-{{ $totalMessages }}" x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight })" role="log" aria-live="polite" aria-label="پیام‌های تیکت">
+                        @php $lastDay = null; @endphp
+                        @forelse($selectedMessages as $message)
+                            @php
+                                $dayKey = jdate($message->created_at)->format("Y/m/d");
+                                $isMine = $message->user_id === auth()->id();
+                                $msgAv = $avatarFor($selected->id);
+                            @endphp
+                            @if($dayKey !== $lastDay)
+                                <div class="tg-day"><span>{{ $dayLabel($message->created_at) }}</span></div>
+                                @php $lastDay = $dayKey; @endphp
+                            @endif
+                            <div class="tg-msg {{ $isMine ? "is-out" : "is-in" }}" wire:key="user-support-message-{{ $message->id }}">
+                                @if(! $isMine)
+                                    <span class="tg-msg-avatar" style="--av1: {{ $msgAv[0] }}; --av2: {{ $msgAv[1] }};">
+                                        <x-icon name="support" />
+                                    </span>
+                                @endif
+                                <div class="tg-bubble">
+                                    @if(! $isMine)
+                                        <span class="tg-bubble-name">{{ $staffName($message) }}</span>
+                                    @endif
+                                    <p class="tg-bubble-text" dir="auto">{{ $message->message }}</p>
+                                    <div class="tg-bubble-meta">
+                                        @if($isMine)
+                                            <span class="tg-bubble-author">شما</span>
+                                        @endif
+                                        <time>{{ $clock($message->created_at) }}</time>
+                                        @if($isMine)
+                                            <span class="tg-ticks" title="ارسال شده"><x-icon name="checks" /></span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="tg-day"><span>{{ $dayLabel($selected->created_at) }}</span></div>
+                            <div class="tg-msg is-out">
+                                <div class="tg-bubble">
+                                    <p class="tg-bubble-text" dir="auto">{{ $selected->initial_message ?: "پیامی برای این تیکت ثبت نشده است." }}</p>
+                                    <div class="tg-bubble-meta">
+                                        <span class="tg-bubble-author">شما</span>
+                                        <time>{{ $clock($selected->created_at) }}</time>
+                                        <span class="tg-ticks" title="ارسال شده"><x-icon name="checks" /></span>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforelse
+                    </div>
+
+                    @if($selected->status !== "closed")
+                        <div class="tg-composer-wrap">
+                            @error("reply")
+                                <p class="tg-compose-error">{{ $message }}</p>
+                            @enderror
+                            <form class="tg-composer" wire:submit="reply" x-data="{ qr: false }" @click.outside="qr = false">
+                                <div class="tg-composer-box">
+                                    <div class="tg-quick-wrap">
+                                        <button type="button" class="tg-icon-btn tg-quick-btn" @click="qr = !qr" :aria-expanded="qr" aria-haspopup="true" aria-label="پاسخ‌های سریع">
+                                            <x-icon name="bolt" />
+                                        </button>
+                                        <div class="tg-menu tg-quick-menu" x-show="qr" x-cloak x-transition>
+                                            <p class="tg-menu-title">پاسخ‌های سریع</p>
+                                            @foreach(["سلام، مشکل من هنوز برطرف نشده است.", "لطفاً درخواست من را بررسی کنید.", "ممنون، مشکل حل شد."] as $quick)
+                                                <button type="button" class="tg-menu-item" data-reply="{{ $quick }}" @click="qr = false; $wire.useQuickReply($el.dataset.reply)">
+                                                    <x-icon name="chat" />
+                                                    <span>{{ $quick }}</span>
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                    <textarea x-ref="composer" wire:model="reply" rows="1" dir="auto" placeholder="پیام خود را بنویسید..." aria-label="متن پاسخ" @keydown.enter="if (! $event.shiftKey && ! $event.isComposing) { $event.preventDefault(); $wire.reply(); }" @user-support-reply-sent.window="$nextTick(() => $refs.composer.focus())"></textarea>
+                                </div>
+                                <button type="submit" class="tg-send" aria-label="ارسال پاسخ" wire:loading.attr="disabled" wire:target="reply">
+                                    <span wire:loading.remove wire:target="reply"><x-icon name="send" /></span>
+                                    <span class="tg-spinner" wire:loading wire:target="reply"></span>
+                                </button>
+                            </form>
+                        </div>
+                    @else
+                        <div class="tg-closed-bar">
+                            <span class="tg-closed-icon"><x-icon name="lock" /></span>
+                            <div>
+                                <b>این تیکت بسته شده است</b>
+                                <p>برای ادامه گفتگو، یک تیکت جدید ثبت کنید.</p>
+                            </div>
+                            <button type="button" class="tg-btn tg-btn-ghost" wire:click="startNewTicket">تیکت جدید</button>
+                        </div>
+                    @endif
+                @else
+                    <div class="tg-empty">
+                        <span class="tg-empty-icon"><x-icon name="send" /></span>
+                        <h2>گفتگو را انتخاب کنید</h2>
+                        <p>از فهرست کنار، یکی از گفتگوهای خود را باز کنید یا برای شروع یک تیکت جدید ثبت کنید.</p>
+                        <div class="tg-empty-actions">
+                            <button type="button" class="tg-btn" wire:click="startNewTicket">
+                                <x-icon name="plus" />
+                                <span>ثبت تیکت جدید</span>
+                            </button>
+                            <button type="button" class="tg-btn tg-btn-ghost" wire:click="showFaqsTab">
+                                <x-icon name="faq" />
+                                <span>مرور راهنماها</span>
+                            </button>
+                        </div>
+                    </div>
+                @endif
+            @elseif($tab === "faqs")
+                @if($selectedFaq)
+                    <header class="tg-chat-head">
+                        <button type="button" class="tg-icon-btn tg-back-btn" wire:click="backToList" aria-label="بازگشت به فهرست">
+                            <x-icon name="arrow-right" />
+                        </button>
+                        <span class="tg-doc-avatar"><x-icon name="faq" /></span>
+                        <div class="tg-chat-head-text">
+                            <h2>راهنمای پشتیبانی</h2>
+                            <p>
+                                <span class="tg-status-dot is-answered"></span>
+                                <span>راهنما</span>
+                                <span class="tg-dot-sep">·</span>
+                                <span>{{ $selectedFaq->category?->name ?? "عمومی" }}</span>
+                            </p>
+                        </div>
+                        <div class="tg-head-actions">
+                            <button type="button" class="tg-icon-btn" wire:click="startTicketFromFaq" aria-label="ثبت تیکت مرتبط">
+                                <x-icon name="plus" />
+                            </button>
+                        </div>
+                    </header>
+                    <div class="tg-doc-body">
+                        <article class="tg-doc-card">
+                            <div class="tg-doc-meta">
+                                <span class="tg-pill">راهنمای پشتیبانی</span>
+                                <span class="tg-pill">{{ $selectedFaq->category?->name ?? "عمومی" }}</span>
+                            </div>
+                            <h1 class="tg-doc-question">{{ $selectedFaq->question }}</h1>
+                            <div class="tg-doc-answer">{!! \Illuminate\Support\Str::markdown($selectedFaq->answer, ["html_input" => "strip", "allow_unsafe_links" => false]) !!}</div>
+                            <div class="tg-doc-foot">
+                                <span>آخرین ویرایش: {{ $fa(jdate($selectedFaq->updated_at)->format("Y/m/d H:i")) }}</span>
+                                <span>{{ $fa($selectedFaq->views) }} بازدید</span>
+                            </div>
+                            <div class="tg-doc-actions">
+                                <button type="button" class="tg-btn" wire:click="startTicketFromFaq">
+                                    <x-icon name="plus" />
+                                    <span>ثبت تیکت مرتبط</span>
+                                </button>
+                                @if($selectedFaq->action_url)
+                                    <a href="{{ $selectedFaq->action_url }}" class="tg-btn tg-btn-ghost">
+                                        <x-icon name="chat" />
+                                        <span>راهنمای مرتبط</span>
+                                    </a>
+                                @endif
+                            </div>
+                        </article>
+                    </div>
+                @else
+                    <div class="tg-empty">
+                        <span class="tg-empty-icon"><x-icon name="faq" /></span>
+                        <h2>یک راهنما انتخاب کنید</h2>
+                        <p>پاسخ سؤال‌های پرتکرار را از فهرست کنار بخوانید یا اگر مشکل باقی ماند، تیکت جدیدی ثبت کنید.</p>
+                        <div class="tg-empty-actions">
+                            <button type="button" class="tg-btn" wire:click="startNewTicket">
+                                <x-icon name="plus" />
+                                <span>ثبت تیکت جدید</span>
+                            </button>
+                        </div>
+                    </div>
+                @endif
+            @else
+                <header class="tg-chat-head">
+                    <button type="button" class="tg-icon-btn tg-back-btn" wire:click="cancelNewTicket" aria-label="بازگشت به گفتگوها">
+                        <x-icon name="arrow-right" />
+                    </button>
+                    <span class="tg-doc-avatar"><x-icon name="plus" /></span>
+                    <div class="tg-chat-head-text">
+                        <h2>تیکت جدید</h2>
+                        <p>مرحله {{ $fa($step) }} از ۳ · {{ $stepLabels[$step] ?? "" }}</p>
+                    </div>
+                    <div class="tg-head-actions tg-head-actions-desktop">
+                        <button type="button" class="tg-icon-btn" wire:click="cancelNewTicket" aria-label="بستن فرم">
+                            <x-icon name="close" />
+                        </button>
+                    </div>
+                </header>
+
+                <div class="tg-doc-body">
+                    <div class="tg-wizard">
+                        <div class="tg-wizard-steps" aria-label="مراحل ثبت تیکت">
+                            @foreach($stepLabels as $stepNumber => $stepLabel)
+                                <span class="tg-wizard-step {{ $step === $stepNumber ? "is-active" : ($step > $stepNumber ? "is-done" : "") }}">
+                                    <i>{{ $fa($stepNumber) }}</i>
+                                    <span>{{ $stepLabel }}</span>
+                                </span>
+                            @endforeach
+                        </div>
+
+                        @if($step === 1)
+                            <div class="tg-wizard-heading">
+                                <h2>موضوع مشکل را انتخاب کنید</h2>
+                                <p>با انتخاب موضوع، فرم مناسب برای ثبت درخواست نمایش داده می‌شود.</p>
+                            </div>
+                            <div class="tg-choice-grid">
+                                @forelse($categories as $cat)
+                                    <button type="button" wire:key="category-choice-{{ $cat->id }}" wire:click="chooseCategory({{ $cat->id }})" wire:loading.attr="disabled" wire:target="chooseCategory" class="tg-choice">
+                                        <span class="tg-choice-icon">
+                                            @if($cat->icon)
+                                                {{ $cat->icon }}
+                                            @else
+                                                <x-icon name="category" />
+                                            @endif
+                                        </span>
+                                        <span class="tg-choice-body">
+                                            <b>{{ $cat->name }}</b>
+                                            <small>{{ $fa($cat->faqs_count) }} راهنمای مرتبط</small>
+                                        </span>
+                                        <span class="tg-choice-arrow"><x-icon name="chevron-left" /></span>
+                                    </button>
+                                @empty
+                                    <div class="tg-list-empty">
+                                        <x-icon name="category" />
+                                        <b>دسته‌بندی فعالی وجود ندارد</b>
+                                        <p>لطفاً بعداً دوباره تلاش کنید.</p>
+                                    </div>
+                                @endforelse
+                            </div>
+                        @elseif($step === 2)
+                            <button type="button" class="tg-wizard-back" wire:click="backToCategory">
+                                <x-icon name="arrow-right" />
+                                <span>تغییر موضوع</span>
+                            </button>
+                            <div class="tg-wizard-heading">
+                                <h2>سرویس مرتبط را انتخاب کنید</h2>
+                                <p>اگر مشکل به سرویس خاصی مربوط نیست، درخواست عمومی را انتخاب کنید.</p>
+                            </div>
+                            <div class="tg-account-list">
+                                <button type="button" class="tg-account-choice" wire:click="chooseGeneralAccount">
+                                    <span class="tg-doc-avatar"><x-icon name="support" /></span>
+                                    <span class="tg-account-body">
+                                        <b class="tg-account-username">درخواست عمومی</b>
+                                        <small class="tg-account-meta">مشکل مربوط به سرویس خاصی نیست</small>
+                                    </span>
+                                    <span class="tg-choice-arrow"><x-icon name="chevron-left" /></span>
+                                </button>
+                                @forelse($accounts as $account)
+                                    <button type="button" wire:key="account-choice-{{ $account->id }}" class="tg-account-choice" wire:click="chooseAccount({{ $account->id }})" wire:loading.attr="disabled" wire:target="chooseAccount">
+                                        <span class="tg-doc-avatar"><x-icon name="user" /></span>
+                                        <span class="tg-account-body">
+                                            <b class="tg-account-username" dir="ltr">{{ $account->username }}</b>
+                                            <small class="tg-account-meta">{{ $account->group?->name ?? "سرویس" }} · {{ $account->is_enabled ? "فعال" : "غیرفعال" }}</small>
+                                        </span>
+                                        <span class="tg-choice-arrow"><x-icon name="chevron-left" /></span>
+                                    </button>
+                                @empty
+                                    <p class="tg-muted-note">سرویس فعالی برای انتخاب وجود ندارد؛ می‌توانید درخواست عمومی ثبت کنید.</p>
+                                @endforelse
+                            </div>
+                        @else
+                            @php
+                                $chosenCategory = $categories->firstWhere("id", (int) $categoryId);
+                                $chosenAccount = $accounts->firstWhere("id", (int) $accountId);
+                            @endphp
+                            <button type="button" class="tg-wizard-back" wire:click="backToAccount">
+                                <x-icon name="arrow-right" />
+                                <span>تغییر سرویس</span>
+                            </button>
+                            <div class="tg-wizard-heading">
+                                <h2>توضیحات درخواست</h2>
+                                <p>مشکل خود را کامل توضیح دهید تا سریع‌تر بررسی شود.</p>
+                            </div>
+                            <form class="tg-form-card" wire:submit="submitTicket">
+                                <div class="tg-doc-meta">
+                                    @if($chosenCategory)
+                                        <span class="tg-pill">{{ $chosenCategory->name }}</span>
+                                    @endif
+                                    <span class="tg-pill">{{ $accountId ? ($chosenAccount->username ?? "سرویس") : "درخواست عمومی" }}</span>
+                                </div>
+
+                                <div class="tg-field">
+                                    <label for="support-subject">موضوع درخواست</label>
+                                    <input id="support-subject" type="text" class="tg-input" wire:model="subject" maxlength="255" placeholder="موضوع را کوتاه و واضح بنویسید">
+                                    @error("subject") <p class="tg-field-error">{{ $message }}</p> @enderror
+                                </div>
+
+                                <div class="tg-field">
+                                    <label for="support-message">توضیحات</label>
+                                    <textarea id="support-message" class="tg-textarea" rows="7" wire:model="message" placeholder="جزئیات مشکل، زمان شروع و اقداماتی که انجام داده‌اید را بنویسید..."></textarea>
+                                    @error("message") <p class="tg-field-error">{{ $message }}</p> @enderror
+                                </div>
+
+                                <div class="tg-form-row">
+                                    <div class="tg-field">
+                                        <label for="support-priority">اولویت</label>
+                                        <select id="support-priority" class="tg-select" wire:model="priority">
+                                            <option value="low">کم</option>
+                                            <option value="normal">عادی</option>
+                                            <option value="high">بالا</option>
+                                        </select>
+                                    </div>
+                                    <div class="tg-field">
+                                        <label for="support-attachment">فایل پیوست</label>
+                                        <label class="tg-file" for="support-attachment">
+                                            <x-icon name="paperclip" />
+                                            <span>افزودن فایل</span>
+                                            @if($attachment)
+                                                <span class="tg-file-name">{{ $attachment->getClientOriginalName() }}</span>
+                                            @endif
+                                            <input id="support-attachment" type="file" wire:model="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.zip">
+                                        </label>
+                                        @error("attachment") <p class="tg-field-error">{{ $message }}</p> @enderror
+                                    </div>
+                                </div>
+
+                                <div class="tg-wizard-actions">
+                                    <button type="submit" class="tg-btn" wire:loading.attr="disabled" wire:target="submitTicket">
+                                        <span wire:loading.remove wire:target="submitTicket">
+                                            <x-icon name="send" />
+                                            <span>ارسال درخواست</span>
+                                        </span>
+                                        <span wire:loading wire:target="submitTicket">در حال ثبت...</span>
+                                    </button>
+                                    <button type="button" class="tg-btn tg-btn-ghost" wire:click="cancelNewTicket">انصراف</button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @endif
+        </section>
+    </div>
+</div>

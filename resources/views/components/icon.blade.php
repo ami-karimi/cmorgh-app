@@ -102,6 +102,10 @@
             <path d="m8 16.5 2 2L21 8"/>
             @break
 
+        @case("paperclip")
+            <path d="m21.4 11.6-8.8 8.8a6 6 0 0 1-8.5-8.5l8.8-8.8a4 4 0 0 1 5.7 5.7l-8.8 8.8a2 2 0 0 1-2.8-2.8l8-8"/>
+            @break
+
         @case("lock")
             <rect x="4" y="10" width="16" height="10" rx="2"/>
             <path d="M8 10V7a4 4 0 0 1 8 0v3"/>

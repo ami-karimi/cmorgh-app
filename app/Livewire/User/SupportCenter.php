@@ -119,6 +119,11 @@ class SupportCenter extends Component
         $this->resetValidation();
     }
 
+    public function chooseGeneralAccount(): void
+    {
+        $this->chooseAccount("");
+    }
+
     public function backToCategory(): void
     {
         $this->step = 1;
