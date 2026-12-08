@@ -22,9 +22,8 @@ class RadiusCenter extends Component
     use WithPagination;
 
     /**
-     * A session whose last accounting update is older than this is shown as
-     * stale. Keep it aligned with RADIUS_LIMIT_RECONCILE_AFTER on the Go
-     * service (default 10m) and with the overview counters.
+     * Fallback stale threshold when the Go service does not expose
+     * config.reconnect_kill_after (or is unreachable).
      */
     public const STALE_MINUTES = 10;
 
@@ -257,6 +256,19 @@ class RadiusCenter extends Component
         }
     }
 
+    protected function staleMinutes(): int
+    {
+        $raw = (string) ($this->status['config']['reconnect_kill_after'] ?? '');
+        if (preg_match('/^(\d+)m/', $raw, $matches)) {
+            return max(1, (int) $matches[1]);
+        }
+        if (preg_match('/^(\d+)s/', $raw, $matches)) {
+            return max(1, (int) ceil(((int) $matches[1]) / 60));
+        }
+
+        return self::STALE_MINUTES;
+    }
+
     protected function audit(string $action, array $old, array $new): void
     {
         AuditLog::create([
@@ -275,7 +287,7 @@ class RadiusCenter extends Component
         $payload = [
             'status' => $this->status,
             'statusError' => $this->statusError,
-            'staleMinutes' => self::STALE_MINUTES,
+            'staleMinutes' => $this->staleMinutes(),
         ];
 
         switch ($this->section) {
@@ -441,7 +453,7 @@ class RadiusCenter extends Component
         $nasEnabled = Nas::where('is_enabled', 1)->count();
         $stale = Radacct::whereNull('acctstoptime')
             ->where(function ($q) {
-                $q->whereNull('acctupdatetime')->orWhere('acctupdatetime', '<', now()->subMinutes(self::STALE_MINUTES));
+                $q->whereNull('acctupdatetime')->orWhere('acctupdatetime', '<', now()->subMinutes($this->staleMinutes()));
             })->count();
         $events = Schema::hasTable('radacct_event') ? DB::table('radacct_event')->where('created_at', '>=', $since)->count() : 0;
 

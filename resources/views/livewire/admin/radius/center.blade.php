@@ -381,6 +381,10 @@
             <div class="rounded-2xl border border-zinc-800/80 bg-zinc-950/40 p-4"><div class="text-[11px] text-zinc-500">Reservations</div><div class="text-2xl font-black text-white mt-1">{{ number_format($sessionCounts['reservations'] ?? 0) }}</div></div>
             <div class="rounded-2xl border border-zinc-800/80 bg-zinc-950/40 p-4"><div class="text-[11px] text-zinc-500">Reconnect Policy</div><div class="text-sm font-bold text-white mt-2">{{ $config['reconnect_policy'] ?? '-' }} · {{ $config['reconnect_grace'] ?? '-' }}</div></div>
         </div>
+        <div class="text-[11px] text-zinc-500">
+            با سیاست <span class="font-mono">{{ $config['reconnect_policy'] ?? '-' }}</span>، هنگام پر شدن سقف، Sessionهایی که آخرین Interim آن‌ها قدیمی‌تر از
+            <span class="font-mono">{{ $config['reconnect_kill_after'] ?? '-' }}</span> است با Disconnect-Request قطع و از دیتابیس/Redis حذف می‌شوند و همان Login دوباره بررسی می‌شود.
+        </div>
         <div class="rounded-2xl border border-zinc-800/80 bg-zinc-950/40 overflow-hidden">
             <div class="px-5 py-3 border-b border-zinc-800/70"><h2 class="text-sm font-bold text-white">کاربران دارای بیش از یک Session</h2></div>
             <div class="overflow-x-auto"><table class="w-full text-[11px]"><thead class="bg-zinc-900/60 text-zinc-500"><tr><th class="text-right p-3">Username</th><th class="text-right p-3">Session فعال</th><th class="text-right p-3">حد مجاز</th><th class="text-right p-3">NASها</th><th class="text-right p-3">وضعیت</th><th class="text-right p-3">عملیات</th></tr></thead>
@@ -486,6 +490,8 @@
                     'response_cache_ttl' => 'Response Cache TTL',
                     'reconnect_policy' => 'Reconnect Policy',
                     'reconnect_grace' => 'Reconnect Grace',
+                    'reconnect_kill_after' => 'Reconnect Kill After',
+                    'reconnect_kill_timeout' => 'Reconnect Kill Timeout',
                     'enforce_message_authenticator' => 'Enforce Message-Authenticator',
                     'coa_enabled' => 'CoA / Disconnect',
                     'coa_port' => 'CoA Port',
