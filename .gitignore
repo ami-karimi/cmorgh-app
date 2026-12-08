@@ -25,5 +25,10 @@ Thumbs.db
 
 # Local Android toolchain (not part of the app)
 /.android-dev/
+/.claude
 /android/*
 /android/
+
+# WireGuard client configs and admin uploads (runtime secrets, never commit)
+/public/configs/
+/public/openvpn_profiles/

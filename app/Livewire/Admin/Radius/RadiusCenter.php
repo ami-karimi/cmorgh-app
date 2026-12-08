@@ -10,7 +10,6 @@ use App\Models\Nas;
 use App\Models\Radacct;
 use App\Models\RadPostAuth;
 use App\Services\Radius\RadiusAdminClient;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
@@ -22,14 +21,27 @@ class RadiusCenter extends Component
 {
     use WithPagination;
 
+    /**
+     * A session whose last accounting update is older than this is shown as
+     * stale. Keep it aligned with RADIUS_LIMIT_RECONCILE_AFTER on the Go
+     * service (default 10m) and with the overview counters.
+     */
+    public const STALE_MINUTES = 10;
+
     public string $section = 'overview';
+
     public array $status = [];
+
     public ?string $statusError = null;
 
     public string $search = '';
+
     public string $nasFilter = '';
+
     public string $replyFilter = '';
+
     public string $eventFilter = '';
+
     public int $perPage = 25;
 
     public string $invalidateUsername = '';
@@ -115,11 +127,11 @@ class RadiusCenter extends Component
         try {
             $result = app(RadiusAdminClient::class)->invalidate(['users' => [$this->invalidateUsername]]);
             $this->audit('radius.cache.invalidate_user', ['username' => $this->invalidateUsername], $result);
-            session()->flash('radius_message', 'Cache کاربر ' . $this->invalidateUsername . ' پاک شد.');
+            session()->flash('radius_message', 'Cache کاربر '.$this->invalidateUsername.' پاک شد.');
             $this->invalidateUsername = '';
             $this->loadStatus();
         } catch (Throwable $e) {
-            session()->flash('radius_error', 'خطا در پاک‌سازی Cache: ' . $e->getMessage());
+            session()->flash('radius_error', 'خطا در پاک‌سازی Cache: '.$e->getMessage());
         }
     }
 
@@ -133,7 +145,7 @@ class RadiusCenter extends Component
             session()->flash('radius_message', 'Cache کاربران و NAS پاک‌سازی شد.');
             $this->loadStatus();
         } catch (Throwable $e) {
-            session()->flash('radius_error', 'خطا در پاک‌سازی Cache: ' . $e->getMessage());
+            session()->flash('radius_error', 'خطا در پاک‌سازی Cache: '.$e->getMessage());
         }
     }
 
@@ -147,7 +159,7 @@ class RadiusCenter extends Component
             session()->flash('radius_message', 'NAS Cache با موفقیت Reload شد.');
             $this->loadStatus();
         } catch (Throwable $e) {
-            session()->flash('radius_error', 'خطا در Reload NAS: ' . $e->getMessage());
+            session()->flash('radius_error', 'خطا در Reload NAS: '.$e->getMessage());
         }
     }
 
@@ -161,7 +173,87 @@ class RadiusCenter extends Component
             session()->flash('radius_message', 'Response Cache پاک‌سازی شد.');
             $this->loadStatus();
         } catch (Throwable $e) {
-            session()->flash('radius_error', 'خطا در پاک‌سازی Response Cache: ' . $e->getMessage());
+            session()->flash('radius_error', 'خطا در پاک‌سازی Response Cache: '.$e->getMessage());
+        }
+    }
+
+    public function clearUserSessions(string $username): void
+    {
+        Gate::authorize('radius.manage');
+        $username = trim($username);
+        if ($username === '') {
+            return;
+        }
+
+        try {
+            $result = app(RadiusAdminClient::class)->clearSessions($username);
+            $this->audit('radius.sessions.clear_user', ['username' => $username], $result);
+            session()->flash('radius_message', 'Sessionهای '.$username.' پاک شد. تونل زندهٔ NAS قطع نمی‌شود.');
+            $this->resetPage();
+            $this->loadStatus();
+        } catch (Throwable $e) {
+            session()->flash('radius_error', 'خطا در پاک‌سازی Session: '.$e->getMessage());
+        }
+    }
+
+    public function killSession(string $username, string $nasip, string $sessionid): void
+    {
+        Gate::authorize('radius.manage');
+        try {
+            $result = app(RadiusAdminClient::class)->killSession($username, $nasip, $sessionid);
+            $this->audit('radius.sessions.kill', [
+                'username' => $username, 'nasip' => $nasip, 'sessionid' => $sessionid,
+            ], $result);
+            $this->flashKillResult($result, $username);
+            $this->resetPage();
+            $this->loadStatus();
+        } catch (Throwable $e) {
+            session()->flash('radius_error', 'خطا در قطع اتصال: '.$e->getMessage());
+        }
+    }
+
+    public function killUserSessions(string $username): void
+    {
+        Gate::authorize('radius.manage');
+        $username = trim($username);
+        if ($username === '') {
+            return;
+        }
+
+        try {
+            $result = app(RadiusAdminClient::class)->killUserSessions($username);
+            $this->audit('radius.sessions.kill_user', ['username' => $username], $result);
+            $this->flashKillResult($result, $username);
+            $this->resetPage();
+            $this->loadStatus();
+        } catch (Throwable $e) {
+            session()->flash('radius_error', 'خطا در قطع اتصال: '.$e->getMessage());
+        }
+    }
+
+    private function flashKillResult(array $result, string $username): void
+    {
+        $killed = (int) ($result['killed'] ?? 0);
+        $failed = (int) ($result['failed'] ?? 0);
+        if ($killed > 0) {
+            session()->flash('radius_message', $killed.' اتصال '.$username.' با Disconnect-Request قطع شد.');
+        }
+        if ($failed > 0) {
+            $detail = '';
+            foreach (($result['results'] ?? []) as $row) {
+                if (($row['status'] ?? '') !== 'acked') {
+                    $detail = (string) ($row['message'] ?? $row['status'] ?? '');
+                    if ($detail !== '') {
+                        break;
+                    }
+                }
+            }
+            session()->flash('radius_error', 'قطع اتصال '.$failed.' Session ناموفق بود'
+                .($detail !== '' ? ': '.$detail : '')
+                .' — /radius incoming accept=yes و RADIUS_COA_PORT را بررسی کنید.');
+        }
+        if ($killed === 0 && $failed === 0) {
+            session()->flash('radius_message', 'Session بازی برای '.$username.' پیدا نشد.');
         }
     }
 
@@ -180,7 +272,11 @@ class RadiusCenter extends Component
 
     public function render()
     {
-        $payload = ['status' => $this->status, 'statusError' => $this->statusError];
+        $payload = [
+            'status' => $this->status,
+            'statusError' => $this->statusError,
+            'staleMinutes' => self::STALE_MINUTES,
+        ];
 
         switch ($this->section) {
             case 'sessions':
@@ -225,7 +321,7 @@ class RadiusCenter extends Component
 
             case 'audit':
                 $payload['logs'] = AuditLog::with('user:id,name')
-                    ->when($this->search !== '', fn ($q) => $q->where('action', 'like', '%' . $this->search . '%'))
+                    ->when($this->search !== '', fn ($q) => $q->where('action', 'like', '%'.$this->search.'%'))
                     ->latest()
                     ->paginate($this->perPage);
                 break;
@@ -258,7 +354,7 @@ class RadiusCenter extends Component
             ->whereNull('acctstoptime')
             ->select(['radacctid', 'username', 'nasipaddress', 'acctsessionid', 'acctstarttime', 'acctupdatetime', 'acctinputoctets', 'acctoutputoctets', 'framedipaddress', 'servicetype', 'nasporttype', 'callingstationid', 'acctterminatecause'])
             ->when($this->search !== '', function ($q) {
-                $term = '%' . $this->search . '%';
+                $term = '%'.$this->search.'%';
                 $q->where(function ($inner) use ($term) {
                     $inner->where('username', 'like', $term)
                         ->orWhere('nasipaddress', 'like', $term)
@@ -273,7 +369,7 @@ class RadiusCenter extends Component
     {
         return RadPostAuth::query()
             ->select(['id', 'username', 'reply', 'message', 'created_at'])
-            ->when($this->search !== '', fn ($q) => $q->where('username', 'like', '%' . $this->search . '%'))
+            ->when($this->search !== '', fn ($q) => $q->where('username', 'like', '%'.$this->search.'%'))
             ->when($this->replyFilter !== '', fn ($q) => $q->where('reply', $this->replyFilter))
             ->orderByDesc('id');
     }
@@ -284,7 +380,7 @@ class RadiusCenter extends Component
             return DB::table('radacct_event')
                 ->select(['id', 'username', 'acctsessionid', 'nasipaddress', 'status', 'event_time', 'received_at', 'input_octets', 'output_octets', 'session_time', 'terminate_cause'])
                 ->when($this->search !== '', function ($q) {
-                    $term = '%' . $this->search . '%';
+                    $term = '%'.$this->search.'%';
                     $q->where(function ($inner) use ($term) {
                         $inner->where('username', 'like', $term)
                             ->orWhere('acctsessionid', 'like', $term)
@@ -297,7 +393,7 @@ class RadiusCenter extends Component
 
         return Radacct::query()
             ->select(['radacctid as id', 'username', 'acctsessionid', 'nasipaddress', 'acctstarttime', 'acctupdatetime', 'acctstoptime', 'acctinputoctets', 'acctoutputoctets', 'acctterminatecause'])
-            ->when($this->search !== '', fn ($q) => $q->where('username', 'like', '%' . $this->search . '%'))
+            ->when($this->search !== '', fn ($q) => $q->where('username', 'like', '%'.$this->search.'%'))
             ->orderByDesc('radacctid');
     }
 
@@ -345,7 +441,7 @@ class RadiusCenter extends Component
         $nasEnabled = Nas::where('is_enabled', 1)->count();
         $stale = Radacct::whereNull('acctstoptime')
             ->where(function ($q) {
-                $q->whereNull('acctupdatetime')->orWhere('acctupdatetime', '<', now()->subMinutes(10));
+                $q->whereNull('acctupdatetime')->orWhere('acctupdatetime', '<', now()->subMinutes(self::STALE_MINUTES));
             })->count();
         $events = Schema::hasTable('radacct_event') ? DB::table('radacct_event')->where('created_at', '>=', $since)->count() : 0;
 

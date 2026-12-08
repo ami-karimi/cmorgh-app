@@ -27,7 +27,7 @@ class AgentAccountCreateTest extends TestCase
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         Schema::create('users', function (Blueprint $t) {
             $t->id();
-            foreach (['name', 'username', 'email', 'phone', 'password', 'role'] as $field) {
+            foreach (['name', 'email', 'phone', 'password', 'role'] as $field) {
                 $t->string($field)->nullable();
             }
             $t->integer('creator')->nullable();

@@ -209,16 +209,16 @@
             <div class="overflow-x-auto">
                 <table class="w-full text-[11px] whitespace-nowrap">
                     <thead class="bg-zinc-900/60 text-zinc-500"><tr>
-                        <th class="text-right p-3">Username</th><th class="text-right p-3">NAS IP</th><th class="text-right p-3">Session ID</th><th class="text-right p-3">شروع</th><th class="text-right p-3">مدت</th><th class="text-right p-3">Input</th><th class="text-right p-3">Output</th><th class="text-right p-3">وضعیت</th>
+                        <th class="text-right p-3">Username</th><th class="text-right p-3">NAS IP</th><th class="text-right p-3">Session ID</th><th class="text-right p-3">شروع</th><th class="text-right p-3">مدت</th><th class="text-right p-3">Input</th><th class="text-right p-3">Output</th><th class="text-right p-3">وضعیت</th><th class="text-right p-3">عملیات</th>
                     </tr></thead>
                     <tbody>
                     @forelse($sessions as $session)
                         @php
                             $start = $session->acctstarttime ? \Carbon\Carbon::parse($session->acctstarttime) : null;
                             $updated = $session->acctupdatetime ? \Carbon\Carbon::parse($session->acctupdatetime) : null;
-                            $stale = !$updated || $updated->lt(now()->subMinutes(5));
+                            $stale = !$updated || $updated->lt(now()->subMinutes($staleMinutes));
                         @endphp
-                        <tr class="border-t border-zinc-800/40 hover:bg-zinc-900/30">
+                        <tr wire:key="rad-session-{{ $session->radacctid }}" class="border-t border-zinc-800/40 hover:bg-zinc-900/30">
                             <td class="p-3 font-bold text-zinc-100">{{ $session->username }}</td>
                             <td class="p-3 font-mono text-zinc-400">{{ $session->nasipaddress }}</td>
                             <td class="p-3 font-mono text-zinc-500">{{ $session->acctsessionid }}</td>
@@ -226,15 +226,40 @@
                             <td class="p-3 text-zinc-400">{{ $start ? $start->diffForHumans(null, true) : '-' }}</td>
                             <td class="p-3 font-mono text-zinc-400">{{ number_format((int)($session->acctinputoctets ?? 0)) }}</td>
                             <td class="p-3 font-mono text-zinc-400">{{ number_format((int)($session->acctoutputoctets ?? 0)) }}</td>
-                            <td class="p-3"><span class="px-2 py-0.5 rounded-full {{ $stale ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300' }}">{{ $stale ? 'Stale/بدون Interim' : 'فعال' }}</span></td>
+                            <td class="p-3"><span title="آخرین Accounting Update بیش از {{ $staleMinutes }} دقیقه قبل" class="px-2 py-0.5 rounded-full {{ $stale ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300' }}">{{ $stale ? 'Stale/بدون Interim' : 'فعال' }}</span></td>
+                            <td class="p-3">
+                                @can('radius.manage')
+                                    <div class="flex flex-col gap-1">
+                                        @if(($config['coa_enabled'] ?? false))
+                                            <button wire:click='killSession(@js($session->username), @js($session->nasipaddress), @js($session->acctsessionid))'
+                                                    wire:confirm="اتصال این Session روی NAS قطع شود؟ (Disconnect-Request)"
+                                                    title="اتصال واقعی روی NAS با RFC 5176 قطع می‌شود."
+                                                    class="px-2 py-1 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-[10px] font-bold hover:bg-red-500/25">
+                                                قطع اتصال (Kill)
+                                            </button>
+                                        @endif
+                                        <button wire:click='clearUserSessions(@js($session->username))'
+                                                wire:confirm="همهٔ Sessionهای این کاربر در RADIUS پاک شوند؟ (تونل زنده قطع نمی‌شود)"
+                                                title="همهٔ Sessionهای این کاربر از radacct و Redis پاک می‌شوند؛ تونل زنده قطع نمی‌شود."
+                                                class="px-2 py-1 rounded-lg bg-zinc-800/60 border border-zinc-700/60 text-zinc-300 text-[10px] font-bold hover:bg-zinc-700/60">
+                                            پاک‌سازی رکورد
+                                        </button>
+                                    </div>
+                                @else
+                                    <span class="text-zinc-600">-</span>
+                                @endcan
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="p-10 text-center text-zinc-500">Session فعالی پیدا نشد.</td></tr>
+                        <tr><td colspan="9" class="p-10 text-center text-zinc-500">Session فعالی پیدا نشد.</td></tr>
                     @endforelse
                     </tbody>
                 </table>
             </div>
-            <div class="p-4 border-t border-zinc-800/50">{{ $sessions->links() }}</div>
+            <div class="p-4 border-t border-zinc-800/50">
+                <div class="mb-2 text-[10px] text-zinc-500">«قطع اتصال (Kill)» با Disconnect-Request تونل را روی NAS می‌بندد (نیازمند <span class="font-mono">/radius incoming accept=yes</span> و <span class="font-mono">RADIUS_COA_PORT</span>). «پاک‌سازی رکورد» فقط radacct و Redis را پاک می‌کند و تونل زنده را قطع نمی‌کند.</div>
+                {{ $sessions->links() }}
+            </div>
         </div>
     @endif
 
@@ -358,13 +383,34 @@
         </div>
         <div class="rounded-2xl border border-zinc-800/80 bg-zinc-950/40 overflow-hidden">
             <div class="px-5 py-3 border-b border-zinc-800/70"><h2 class="text-sm font-bold text-white">کاربران دارای بیش از یک Session</h2></div>
-            <div class="overflow-x-auto"><table class="w-full text-[11px]"><thead class="bg-zinc-900/60 text-zinc-500"><tr><th class="text-right p-3">Username</th><th class="text-right p-3">Session فعال</th><th class="text-right p-3">حد مجاز</th><th class="text-right p-3">NASها</th><th class="text-right p-3">وضعیت</th></tr></thead>
+            <div class="overflow-x-auto"><table class="w-full text-[11px]"><thead class="bg-zinc-900/60 text-zinc-500"><tr><th class="text-right p-3">Username</th><th class="text-right p-3">Session فعال</th><th class="text-right p-3">حد مجاز</th><th class="text-right p-3">NASها</th><th class="text-right p-3">وضعیت</th><th class="text-right p-3">عملیات</th></tr></thead>
                 <tbody>
                 @forelse($rows as $row)
                     @php $limit = (int)($limits[$row->username] ?? 0); @endphp
-                    <tr class="border-t border-zinc-800/40"><td class="p-3 font-bold text-zinc-100">{{ $row->username }}</td><td class="p-3 text-zinc-200">{{ $row->active }}</td><td class="p-3 text-zinc-400">{{ $limit ?: '-' }}</td><td class="p-3 text-zinc-400 font-mono text-[10px]">{{ $row->nas_list }}</td><td class="p-3"><span class="px-2 py-0.5 rounded-full {{ $limit && $row->active > $limit ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300' }}">{{ $limit && $row->active > $limit ? 'بیش از سقف' : 'چند اتصال' }}</span></td></tr>
+                    <tr wire:key="ml-{{ $row->username }}" class="border-t border-zinc-800/40"><td class="p-3 font-bold text-zinc-100">{{ $row->username }}</td><td class="p-3 text-zinc-200">{{ $row->active }}</td><td class="p-3 text-zinc-400">{{ $limit ?: '-' }}</td><td class="p-3 text-zinc-400 font-mono text-[10px]">{{ $row->nas_list }}</td><td class="p-3"><span class="px-2 py-0.5 rounded-full {{ $limit && $row->active > $limit ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300' }}">{{ $limit && $row->active > $limit ? 'بیش از سقف' : 'چند اتصال' }}</span></td>
+                        <td class="p-3">
+                            @can('radius.manage')
+                                <div class="flex flex-col gap-1">
+                                    @if(($config['coa_enabled'] ?? false))
+                                        <button wire:click='killUserSessions(@js($row->username))'
+                                                wire:confirm="همهٔ اتصال‌های این کاربر روی NAS قطع شوند؟ (Disconnect-Request)"
+                                                class="px-2 py-1 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-[10px] font-bold hover:bg-red-500/25">
+                                            قطع اتصال (Kill)
+                                        </button>
+                                    @endif
+                                    <button wire:click='clearUserSessions(@js($row->username))'
+                                            wire:confirm="همهٔ Sessionهای این کاربر در RADIUS پاک شوند؟ (تونل زنده قطع نمی‌شود)"
+                                            class="px-2 py-1 rounded-lg bg-zinc-800/60 border border-zinc-700/60 text-zinc-300 text-[10px] font-bold hover:bg-zinc-700/60">
+                                        پاک‌سازی رکورد
+                                    </button>
+                                </div>
+                            @else
+                                <span class="text-zinc-600">-</span>
+                            @endcan
+                        </td>
+                    </tr>
                 @empty
-                    <tr><td colspan="5" class="p-10 text-center text-zinc-500">کاربری با چند Session فعال پیدا نشد.</td></tr>
+                    <tr><td colspan="6" class="p-10 text-center text-zinc-500">کاربری با چند Session فعال پیدا نشد.</td></tr>
                 @endforelse
                 </tbody>
             </table></div>
@@ -441,6 +487,8 @@
                     'reconnect_policy' => 'Reconnect Policy',
                     'reconnect_grace' => 'Reconnect Grace',
                     'enforce_message_authenticator' => 'Enforce Message-Authenticator',
+                    'coa_enabled' => 'CoA / Disconnect',
+                    'coa_port' => 'CoA Port',
                 ] as $key => $label)
                     <div class="flex items-center justify-between rounded-xl bg-zinc-900/60 border border-zinc-800/60 p-3">
                         <span class="text-zinc-500">{{ $label }}</span>

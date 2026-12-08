@@ -83,6 +83,17 @@ unused by the application, signed vs unsigned integer widths of legacy tables, a
 Feature test baseline is unaffected (7 environment-related failures caused by the sandbox
 being unable to write to `public/configs` and upload temp folders; 158 tests pass).
 
+## Edge case: index name already taken
+
+Some installations already contain an index with the same name as one added by the
+migrations, but on different columns (e.g. `radpostauth_username_id_index` on `(id)`).
+MySQL/MariaDB then fails with `1061 Duplicate key name`, which used to abort the deploy.
+
+The index helpers in `000010`, `000013` and `000016` now inspect both the indexed columns
+and the existing index names. If a name is taken by a different column set, the new index is
+created with an `_alt` suffix; index-only failures are logged instead of aborting the
+migration. Re-running the failed migration is safe and skips indexes it already created.
+
 ## Production rollout
 
 ```bash
