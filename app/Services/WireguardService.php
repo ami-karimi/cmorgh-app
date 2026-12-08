@@ -533,6 +533,25 @@ class WireguardService
     // متدهای کمکی (Private Helpers)
     // ==========================================
 
+    /**
+     * Public accessor used by the mobile WireGuard endpoint.
+     *
+     * @return array{public_key: string, listen_port: int}
+     */
+    public function interfaceInfo(): array
+    {
+        $info = $this->getInterfaceInfo();
+
+        if (! ($info['status'] ?? false)) {
+            throw new \RuntimeException($info['message'] ?? 'WireGuard interface is unavailable.');
+        }
+
+        return [
+            'public_key' => (string) $info['public_key'],
+            'listen_port' => (int) $info['listen_port'],
+        ];
+    }
+
     private function getInterfaceInfo(): array
     {
         // متد GetInterfaceInfo به این دلیل که به صورت داخلی فقط داخل createClient صدا زده می‌شود،
@@ -596,18 +615,17 @@ class WireguardService
         $pngPath = "{$dir}/{$fileName}.png";
         $serverIp = $this->server->l2tp_address;
 
-        $config = <<<CONF
-[Interface]
-PrivateKey = {$clientPrivKey}
-Address = {$ipAddress}/32
-DNS = 8.8.8.8
-
-[Peer]
-PublicKey = {$serverPubKey}
-AllowedIPs = 0.0.0.0/0
-Endpoint = {$serverIp}:{$serverPort}
-PersistentKeepalive = 10
-CONF;
+        // One template for downloadable files and the mobile endpoint.
+        $config = app(\App\Services\WireGuard\WireGuardConfigBuilder::class)->render([
+            'private_key' => $clientPrivKey,
+            'address' => $ipAddress . '/32',
+            'dns' => '8.8.8.8',
+            'server_public_key' => $serverPubKey,
+            'endpoint_host' => $serverIp,
+            'endpoint_port' => (int) $serverPort,
+            'allowed_ips' => '0.0.0.0/0',
+            'keepalive' => 10,
+        ]);
 
         file_put_contents($confPath, $config);
         // Never build a shell string from user-controlled values.

@@ -24,6 +24,24 @@ class AuthController extends Controller
         return $base.route('mobile.panel.login', ['token' => $token], false);
     }
 
+    /**
+     * Account type and protocol capabilities for the mobile client.
+     *
+     * The backend is the only authority: the app renders what this returns and never decides a
+     * protocol on its own.
+     *
+     * @return array{account_type: string, supported_protocols: list<string>}
+     */
+    private function protocolPayload(Accounts $account): array
+    {
+        $resolver = app(\App\Services\Mobile\AccountProtocolResolver::class);
+
+        return [
+            'account_type' => $resolver->typeFor($account),
+            'supported_protocols' => $resolver->supportedProtocols($account),
+        ];
+    }
+
     public function formatBytes( $size, $format = 2,  $precision = 2)
     {
         $base = log($size, 1024);
@@ -98,7 +116,7 @@ class AuthController extends Controller
             $down_and_up  = '0M/0M';
 
             $end_bandwidth = false;
-            if($findUser->group->group_type == 'volume'){
+            if(($findUser->group?->group_type) === 'volume'){
                 $left_bandwidth = $this->formatBytes($findUser->max_usage - $findUser->usage);
                 $usage = $this->formatBytes($findUser->usage);
                 if($findUser->usage >= $findUser->max_usage){
@@ -139,9 +157,10 @@ class AuthController extends Controller
                   'recommend' => $this->get_reccomecServer(),
                   'token' => $ts->token,
                   'panel_link'=> $this->panelLoginUrl($ts->token),
-                  'user_type' => $findUser->group->group_type,
+                  'user_type' => $findUser->group?->group_type,
+                  ...$this->protocolPayload($findUser),
                   'username' => $findUser->username,
-                  'group_name' => $findUser->group->name,
+                  'group_name' => $findUser->group?->name,
                   'multi_login' => $findUser->multi_login,
                   'online_count' => $onlineCount,
                   'expire_date' => ($hasExpiry ? Carbon::parse($expire_date)->format('Y-m-d H:i') : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال')),
@@ -266,7 +285,7 @@ class AuthController extends Controller
 
         $count_not_read = $notif_count->count();
 
-        if($findUser->group->group_type == 'volume'){
+        if(($findUser->group?->group_type) === 'volume'){
             $left_bandwidth = $this->formatBytes($findUser->max_usage - $findUser->usage);
             $usage = $this->formatBytes($findUser->usage);
             if($findUser->usage >= $findUser->max_usage){
@@ -302,9 +321,10 @@ class AuthController extends Controller
                 'login'=> false,
                 'panel_link'=> $this->panelLoginUrl((string) $request->token),
                 'recommend' => $this->get_reccomecServer(),
-                'user_type' => $findUser->group->group_type,
+                'user_type' => $findUser->group?->group_type,
+                ...$this->protocolPayload($findUser),
                 'username' => $findUser->username,
-                'group_name' => $findUser->group->name,
+                'group_name' => $findUser->group?->name,
                 'multi_login' => $findUser->multi_login,
                 'online_count' => $onlineCount,
                 'expire_date' => ($hasExpiry ? Carbon::parse($expire_date)->format('Y-m-d H:i') : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال')),

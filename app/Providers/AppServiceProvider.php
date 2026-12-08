@@ -47,6 +47,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(\App\Contracts\WireGuardInfoProvider::class, function () {
+            return new \App\Services\WireGuard\MikrotikWireGuardInfoProvider();
+        });
+
         if (file_exists(app_path('Helper/Helper.php'))) {
             require_once app_path('Helper/Helper.php');
         }

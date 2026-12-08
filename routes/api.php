@@ -27,5 +27,8 @@ Route::prefix('mobile')->middleware('throttle:30,1')->group(function () {
     Route::post('/servers', [\App\Http\Controllers\Mobile\AuthController::class, 'get_servers'])->name('get_servers');
     Route::post('/notifications', [\App\Http\Controllers\Mobile\AuthController::class, 'get_notifications'])->name('get_notifications');
     Route::get('/get-ip', [\App\Http\Controllers\Mobile\AuthController::class, 'get_ip'])->name('get_ip');
+    Route::post('/wireguard-config', \App\Http\Controllers\Mobile\WireGuardConfigController::class)
+        ->middleware('throttle:10,1')
+        ->name('wireguard_config');
 
 });
