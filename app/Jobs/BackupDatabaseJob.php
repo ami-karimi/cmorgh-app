@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Backup;
 use App\Models\BackupSetting;
+use App\Services\Backup\BackupFileDeliveryService;
 use App\Services\Backup\BackupStorageService;
 use App\Services\Backup\DatabaseBackupService;
 use Illuminate\Bus\Queueable;
@@ -35,6 +36,7 @@ class BackupDatabaseJob implements ShouldQueue
     public function handle(
         DatabaseBackupService $database,
         BackupStorageService $storage,
+        BackupFileDeliveryService $telegram,
     ): void {
         $settings = BackupSetting::current();
 
@@ -51,6 +53,7 @@ class BackupDatabaseJob implements ShouldQueue
         ]);
 
         $localPath = null;
+        $uploadError = null;
 
         try {
             /*
@@ -63,48 +66,68 @@ class BackupDatabaseJob implements ShouldQueue
 
             /*
             |--------------------------------------------------------------------------
-            | ساخت مسیر هاست دانلود
+            | آپلود به هاست دانلود (کانال اصلی و مستقل)
             |--------------------------------------------------------------------------
             */
 
-            $remotePath = $storage->buildPath(
-                'database',
-                null,
-                'sql.gz',
-                $this->runAt
-                    ? Carbon::parse($this->runAt)
-                    : now()
-            );
+            try {
+                $remotePath = $storage->buildPath(
+                    'database',
+                    null,
+                    'sql.gz',
+                    $this->runAt
+                        ? Carbon::parse($this->runAt)
+                        : now()
+                );
+
+                $uploaded = $storage->upload(
+                    $localPath,
+                    $remotePath,
+                    (bool) $settings->encrypt_files
+                );
+
+                $record->update([
+                    'disk' => $storage->diskName(),
+                    'folder' => $uploaded['folder'],
+                    'filename' => $uploaded['filename'],
+                    'path' => $uploaded['path'],
+                    'size' => $uploaded['size'],
+                    'checksum' => $uploaded['checksum'],
+                    'encrypted' => $uploaded['encrypted'],
+                    'status' => 'success',
+                    'finished_at' => now(),
+                ]);
+            } catch (Throwable $e) {
+                $record->update([
+                    'status' => 'failed',
+                    'error_message' => $e->getMessage(),
+                    'finished_at' => now(),
+                ]);
+
+                $uploadError = $e;
+            }
 
             /*
             |--------------------------------------------------------------------------
-            | آپلود به هاست دانلود
+            | کانال تلگرام: مستقل از نتیجه آپلود
             |--------------------------------------------------------------------------
+            | فایل قبل از حذف موقت به صف ارسال منتقل می‌شود. این متد هرگز
+            | استثنا پرتاب نمی‌کند تا آپلود اصلی تحت تأثیر قرار نگیرد.
             */
 
-            $uploaded = $storage->upload(
+            $telegram->stageAndQueue(
+                $record,
                 $localPath,
-                $remotePath,
-                (bool) $settings->encrypt_files
+                $this->runAt ? 'database:' . $this->runAt : null
             );
-
-            $record->update([
-                'disk' => $storage->diskName(),
-                'folder' => $uploaded['folder'],
-                'filename' => $uploaded['filename'],
-                'path' => $uploaded['path'],
-                'size' => $uploaded['size'],
-                'checksum' => $uploaded['checksum'],
-                'encrypted' => $uploaded['encrypted'],
-                'status' => 'success',
-                'finished_at' => now(),
-            ]);
         } catch (Throwable $e) {
-            $record->update([
-                'status' => 'failed',
-                'error_message' => $e->getMessage(),
-                'finished_at' => now(),
-            ]);
+            if (! $uploadError) {
+                $record->update([
+                    'status' => 'failed',
+                    'error_message' => $e->getMessage(),
+                    'finished_at' => now(),
+                ]);
+            }
 
             throw $e;
         } finally {
@@ -120,6 +143,14 @@ class BackupDatabaseJob implements ShouldQueue
             ) {
                 @unlink($localPath);
             }
+        }
+
+        /*
+        | آپلود اصلی طبق رفتار قبلی دوباره در صف قرار می‌گیرد؛
+        | شکست تلگرام هرگز باعث تکرار بکاپ نمی‌شود.
+        */
+        if ($uploadError) {
+            throw $uploadError;
         }
     }
 

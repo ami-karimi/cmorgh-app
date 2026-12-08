@@ -528,7 +528,11 @@ class TelegramNotificationService
         return ['HTML' => 'HTML', 'Markdown' => 'Markdown', 'MarkdownV2' => 'MarkdownV2', 'plain' => 'متن ساده'];
     }
 
-    protected function client(?string $token = null): TelegramClient
+    /**
+     * Shared HTTP client. Public so the backup-file channel can reuse the same
+     * token/API/timeout configuration instead of building a second client.
+     */
+    public function client(?string $token = null): TelegramClient
     {
         return new TelegramClient(
             (string) ($token ?? $this->token() ?? ''),
@@ -576,7 +580,7 @@ class TelegramNotificationService
         $this->recordError($message);
     }
 
-    protected function recordError(string $message): void
+    public function recordError(string $message): void
     {
         try {
             $this->botSettings()->update([

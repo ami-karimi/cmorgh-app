@@ -32,6 +32,9 @@ enum TelegramNotificationEvent: string
 
     case BackupFailed = 'system.backup_failed';
 
+    // Admin-only delivery of the real backup archive as a Telegram document.
+    case BackupFile = 'system.backup_file';
+
     public function label(): string
     {
         return match ($this) {
@@ -52,6 +55,7 @@ enum TelegramNotificationEvent: string
             self::UserBlocked => 'مسدود شدن حساب',
             self::UserRoleChanged => 'تغییر نقش کاربر',
             self::BackupFailed => 'خطای پشتیبان‌گیری',
+            self::BackupFile => 'ارسال فایل پشتیبان',
         };
     }
 
@@ -75,6 +79,7 @@ enum TelegramNotificationEvent: string
             self::UserBlocked => 'وقتی حساب یک کاربر غیرفعال یا مسدود می‌شود.',
             self::UserRoleChanged => 'وقتی نقش دسترسی یک کاربر تغییر می‌کند.',
             self::BackupFailed => 'وقتی عملیات پشتیبان‌گیری خودکار ناموفق شود.',
+            self::BackupFile => 'هنگام آماده شدن فایل بکاپ، خود فایل به‌صورت سند تلگرام برای گیرندگان انتخاب‌شده ارسال می‌شود. این کانال مستقل از آپلود اصلی است.',
         };
     }
 
@@ -87,6 +92,7 @@ enum TelegramNotificationEvent: string
             self::PaymentTopupSucceeded, self::PaymentTopupFailed, self::PaymentNeedsReview => 'payments',
             self::UserRegistered, self::UserBlocked, self::UserRoleChanged => 'users',
             self::BackupFailed => 'system',
+            self::BackupFile => 'system',
         };
     }
 
@@ -106,6 +112,9 @@ enum TelegramNotificationEvent: string
     {
         return match ($this) {
             self::OrderStatusChanged, self::TicketStatusChanged => false,
+            // Sending the full archive is opt-in: a deploy alone must not start
+            // pushing database dumps over Telegram.
+            self::BackupFile => false,
             default => true,
         };
     }
@@ -131,6 +140,10 @@ enum TelegramNotificationEvent: string
             self::UserBlocked => ['user_id', 'name', 'role', 'url', 'time'],
             self::UserRoleChanged => ['user_id', 'name', 'old_role', 'new_role', 'url', 'time'],
             self::BackupFailed => ['type', 'error', 'url', 'time'],
+            self::BackupFile => [
+                'server', 'type', 'filename', 'size', 'created', 'upload_status',
+                'upload_error', 'remote_path', 'telegram_status', 'url', 'time',
+            ],
         };
     }
 
@@ -285,6 +298,21 @@ HTML,
 نوع: {{ type }}
 خطا: {{ error }}
 زمان: {{ time }}
+HTML,
+            self::BackupFile => <<<'HTML'
+🗂 <b>فایل پشتیبان آماده شد</b>
+
+📦 <b>مشخصات بکاپ:</b>
+• سرور: {{ server }}
+• نوع بکاپ: {{ type }}
+• نام فایل: <code>{{ filename }}</code>
+• حجم فایل: {{ size }}
+• زمان ساخت: {{ created }}
+• وضعیت آپلود: {{ upload_status }}
+• خطای آپلود: {{ upload_error }}
+• کانال تلگرام: {{ telegram_status }}
+
+📌 این فایل مستقل از آپلود اصلی، از طریق تلگرام برای مدیر ارسال شده است.
 HTML,
         });
     }

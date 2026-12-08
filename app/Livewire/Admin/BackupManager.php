@@ -8,9 +8,14 @@ use App\Jobs\CleanupOldBackupsJob;
 use App\Models\Backup;
 use App\Models\BackupSetting;
 use App\Models\DeviceBackupSetting;
+use App\Models\TelegramNotificationSetting;
+use App\Models\TelegramRecipient;
 use App\Services\Backup\BackupDeviceResolver;
+use App\Services\Backup\BackupFileDeliveryService;
 use App\Services\Backup\BackupStorageService;
 use App\Services\Backup\MikroTikRestService;
+use App\Services\TelegramNotificationService;
+use App\Support\TelegramNotificationEvent;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -75,6 +80,28 @@ class BackupManager extends Component
     public ?string $connectionTestResult = null;
 
     public bool $connectionTestStatus = false;
+
+    /*
+    |--------------------------------------------------------------------------
+    | ارسال فایل بکاپ به تلگرام
+    |--------------------------------------------------------------------------
+    */
+
+    public bool $telegramModal = false;
+
+    public bool $telegramEnabled = false;
+
+    public array $telegramTypes = [];
+
+    public int $telegramMaxSizeMb = 45;
+
+    public bool $telegramNotifyStatus = true;
+
+    public string $telegramTestChatId = '';
+
+    public ?string $telegramTestResult = null;
+
+    public bool $telegramTestStatus = false;
 
     /*
     |--------------------------------------------------------------------------
@@ -400,6 +427,121 @@ class BackupManager extends Component
 
     /*
     |--------------------------------------------------------------------------
+    | ارسال فایل بکاپ به تلگرام
+    |--------------------------------------------------------------------------
+    */
+
+    public function openTelegramSettings(BackupFileDeliveryService $delivery): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('telegram_notification_settings')) {
+            session()->flash('error', 'جدول‌های اعلان تلگرام ساخته نشده‌اند. php artisan migrate را اجرا کنید.');
+
+            return;
+        }
+
+        $settings = BackupSetting::current();
+        $event = TelegramNotificationSetting::forEvent(TelegramNotificationEvent::BackupFile);
+
+        $this->telegramEnabled = (bool) $event->enabled;
+        $this->telegramTypes = $delivery->configuredTypes();
+        $this->telegramMaxSizeMb = (int) ($settings->telegram_backup_max_size_mb
+            ?: config('telegram-notifications.backup_max_size_mb', 45));
+        $this->telegramNotifyStatus = (bool) $settings->telegram_backup_notify_status;
+
+        if ($this->telegramTestChatId === '' && \Illuminate\Support\Facades\Schema::hasTable('telegram_recipients')) {
+            $this->telegramTestChatId = (string) (TelegramRecipient::query()->active()->value('chat_id') ?? '');
+        }
+
+        $this->telegramTestResult = null;
+        $this->telegramTestStatus = false;
+        $this->telegramModal = true;
+    }
+
+    public function saveTelegramSettings(BackupFileDeliveryService $delivery): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('telegram_notification_settings')) {
+            session()->flash('error', 'جدول‌های اعلان تلگرام ساخته نشده‌اند. php artisan migrate را اجرا کنید.');
+
+            return;
+        }
+
+        $this->validate([
+            'telegramEnabled' => ['boolean'],
+            'telegramTypes' => ['array'],
+            'telegramTypes.*' => ['string', 'in:' . implode(',', array_keys(Backup::TYPE_LABELS))],
+            'telegramMaxSizeMb' => ['required', 'integer', 'min:1', 'max:2000'],
+            'telegramNotifyStatus' => ['boolean'],
+            'telegramTestChatId' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            BackupSetting::current()->update([
+                'telegram_backup_types' => $this->telegramTypes === [] ? null : array_values($this->telegramTypes),
+                'telegram_backup_max_size_mb' => $this->telegramMaxSizeMb,
+                'telegram_backup_notify_status' => $this->telegramNotifyStatus,
+            ]);
+
+            TelegramNotificationSetting::forEvent(TelegramNotificationEvent::BackupFile)
+                ->update(['enabled' => $this->telegramEnabled]);
+
+            $this->telegramModal = false;
+
+            $message = $this->telegramEnabled
+                ? 'تنظیمات ارسال فایل بکاپ به تلگرام ذخیره شد.'
+                : 'تنظیمات ذخیره شد؛ ارسال فایل بکاپ به تلگرام غیرفعال است.';
+
+            if ($this->telegramEnabled && ! $delivery->isEnabled()) {
+                $message .= ' توجه: تا زمانی که ربات اعلان‌ها فعال و توکن آن ثبت نشود، ارسالی انجام نمی‌شود.';
+            }
+
+            session()->flash('success', $message);
+        } catch (\Throwable $e) {
+            session()->flash('error', 'ذخیره تنظیمات تلگرام ناموفق بود: ' . $e->getMessage());
+        }
+    }
+
+    public function testTelegramConnection(TelegramNotificationService $telegram): void
+    {
+        $result = $telegram->testConnection();
+
+        if ($result['ok']) {
+            $username = $result['bot']['username'] ?? null;
+
+            $this->telegramTestStatus = true;
+            $this->telegramTestResult = 'اتصال برقرار است' . ($username ? ' — @' . $username : '');
+        } else {
+            $this->telegramTestStatus = false;
+            $this->telegramTestResult = 'اتصال برقرار نشد: ' . ($result['error'] ?? 'خطای نامشخص');
+        }
+    }
+
+    public function sendTelegramTestFile(BackupFileDeliveryService $delivery): void
+    {
+        $this->validate([
+            'telegramTestChatId' => ['required', 'string', 'max:64'],
+        ], [
+            'telegramTestChatId.required' => 'یک گیرنده برای تست انتخاب کنید.',
+        ]);
+
+        $result = $delivery->sendTestFile(trim($this->telegramTestChatId));
+
+        $this->telegramTestStatus = $result['ok'];
+        $this->telegramTestResult = $result['ok']
+            ? 'فایل تست با موفقیت ارسال شد.'
+            : 'ارسال فایل تست ناموفق بود: ' . ($result['error'] ?? 'خطای نامشخص');
+    }
+
+    public function retryTelegramDelivery(int $id, BackupFileDeliveryService $delivery): void
+    {
+        if ($delivery->retryDelivery($id)) {
+            session()->flash('success', 'ارسال مجدد فایل بکاپ در صف قرار گرفت.');
+        } else {
+            session()->flash('error', 'این ارسال قابل تکرار نیست یا فایل موقت آن منقضی شده است.');
+        }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | تنظیمات هر روتر
     |--------------------------------------------------------------------------
     */
@@ -545,14 +687,20 @@ class BackupManager extends Component
 
     public function deleteBackup(
         int $id,
-        BackupStorageService $storage
+        ?BackupStorageService $storage = null,
+        ?BackupFileDeliveryService $telegram = null
     ): void {
+        $storage ??= app(BackupStorageService::class);
+        $telegram ??= app(BackupFileDeliveryService::class);
+
         $backup = Backup::findOrFail($id);
 
         try {
             $storage->delete($backup->path);
         } catch (\Throwable) {
         }
+
+        $telegram->discardStagedFiles($backup);
 
         $backup->delete();
 
@@ -562,8 +710,10 @@ class BackupManager extends Component
         );
     }
 
-    public function render(BackupDeviceResolver $resolver)
-    {
+    public function render(
+        BackupDeviceResolver $resolver,
+        BackupFileDeliveryService $delivery
+    ) {
         $configError = null;
         $devices = collect();
 
@@ -604,6 +754,8 @@ class BackupManager extends Component
             $configError = $e->getMessage();
         }
 
+        $schemaHasDeliveries = \Illuminate\Support\Facades\Schema::hasTable('backup_telegram_deliveries');
+
         $backups = Backup::query()
             ->when(
                 $this->typeFilter,
@@ -619,8 +771,21 @@ class BackupManager extends Component
                     $this->statusFilter
                 )
             )
+            ->when($schemaHasDeliveries, fn ($query) => $query->with('telegramDeliveries'))
             ->latest('id')
             ->paginate(15);
+
+        $telegramRecipients = \Illuminate\Support\Facades\Schema::hasTable('telegram_recipients')
+            ? TelegramRecipient::query()->active()->orderBy('name')->get()
+            : collect();
+
+        $telegramEventEnabled = false;
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('telegram_notification_settings')) {
+            $telegramEventEnabled = (bool) TelegramNotificationSetting::forEvent(
+                TelegramNotificationEvent::BackupFile
+            )->enabled;
+        }
 
         $stats = [
             'total' => Backup::count(),
@@ -649,7 +814,9 @@ class BackupManager extends Component
                 'devices',
                 'backups',
                 'stats',
-                'configError'
+                'configError',
+                'telegramRecipients',
+                'telegramEventEnabled'
             )
         )->title('مرکز پشتیبان‌گیری');
     }

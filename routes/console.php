@@ -89,6 +89,13 @@ Schedule::job(new CleanupOldBackupsJob)
     ->withoutOverlapping()
     ->onOneServer();
 
+// Staged Telegram delivery copies are temporary: drop abandoned files and
+// close deliveries left behind by a crashed worker.
+Schedule::command('backups:prune-telegram-staging')
+    ->hourly()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 
 Schedule::command('vpn:disable-expired')->dailyAt('00:00')->onOneServer();
 

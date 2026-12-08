@@ -42,11 +42,73 @@ class TelegramClient
         return $this->call('sendMessage', $payload);
     }
 
+    /**
+     * Upload a document as multipart/form-data.
+     *
+     * The file is attached as an open stream, so a large backup is never
+     * loaded into PHP memory. The standard Bot API accepts documents up to
+     * 50 MB; local Bot API servers accept much larger files.
+     *
+     * @return array<string, mixed>
+     */
+    public function sendDocument(
+        string $chatId,
+        string $filePath,
+        string $filename,
+        string $caption = '',
+        string $parseMode = '',
+        ?int $timeout = null,
+    ): array {
+        if (! is_file($filePath) || ! is_readable($filePath)) {
+            throw new TelegramApiException('فایل ارسال‌شده پیدا نشد یا قابل خواندن نیست.');
+        }
+
+        $handle = @fopen($filePath, 'rb');
+
+        if ($handle === false) {
+            throw new TelegramApiException('باز کردن فایل بکاپ برای ارسال ناموفق بود.');
+        }
+
+        $payload = [
+            'chat_id' => $chatId,
+            'disable_content_type_detection' => true,
+        ];
+
+        if ($caption !== '') {
+            $payload['caption'] = $caption;
+
+            if ($parseMode !== '') {
+                $payload['parse_mode'] = $parseMode;
+            }
+        }
+
+        try {
+            $response = Http::timeout(max(1, $timeout ?: $this->timeout))
+                ->connectTimeout(max(1, $this->connectTimeout))
+                ->acceptJson()
+                ->attach('document', $handle, $filename)
+                ->post($this->url('sendDocument'), $payload);
+        } catch (ConnectionException $e) {
+            throw new TelegramApiException(
+                'اتصال به Telegram برقرار نشد: '.$this->scrub($e->getMessage())
+            );
+        } catch (\Throwable $e) {
+            throw new TelegramApiException(
+                'خطای شبکه هنگام ارتباط با Telegram: '.$this->scrub($e->getMessage())
+            );
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+        }
+
+        return $this->interpret($response);
+    }
+
     /** @return array<string, mixed> */
     private function call(string $method, array $payload = []): array
     {
-        $url = rtrim((string) ($this->apiUrl ?: 'https://api.telegram.org'), '/')
-            .'/bot'.$this->token.'/'.$method;
+        $url = $this->url($method);
 
         try {
             $request = $this->request();
@@ -64,6 +126,15 @@ class TelegramClient
             );
         }
 
+        return $this->interpret($response);
+    }
+
+    /**
+     * @param  \Illuminate\Http\Client\Response  $response
+     * @return array<string, mixed>
+     */
+    private function interpret($response): array
+    {
         $json = $response->json();
         $json = is_array($json) ? $json : [];
 
@@ -82,6 +153,12 @@ class TelegramClient
         }
 
         return $json;
+    }
+
+    private function url(string $method): string
+    {
+        return rtrim((string) ($this->apiUrl ?: 'https://api.telegram.org'), '/')
+            .'/bot'.$this->token.'/'.$method;
     }
 
     private function request(): PendingRequest

@@ -6,6 +6,7 @@ use App\Models\Backup;
 use App\Models\BackupSetting;
 use App\Models\DeviceBackupSetting;
 use App\Services\Backup\BackupDeviceResolver;
+use App\Services\Backup\BackupFileDeliveryService;
 use App\Services\Backup\BackupStorageService;
 use App\Services\Backup\MikroTikBackupService;
 use Illuminate\Bus\Queueable;
@@ -39,6 +40,7 @@ class BackupMikroTikJob implements ShouldQueue
         BackupDeviceResolver $resolver,
         MikroTikBackupService $mikrotik,
         BackupStorageService $storage,
+        BackupFileDeliveryService $telegram,
     ): void {
         $device = $resolver->query()->findOrFail(
             $this->deviceId
@@ -83,43 +85,68 @@ class BackupMikroTikJob implements ShouldQueue
                     'started_at' => now(),
                 ]);
 
+                $uploadError = null;
+
                 try {
-                    $remotePath = $storage->buildPath(
-                        'mikrotik',
-                        $resolver->nameOf($device),
-                        $file['extension'],
-                        $at
-                    );
+                    /*
+                    | آپلود اصلی؛ شکست آن مانع کانال تلگرام نمی‌شود.
+                    */
+                    try {
+                        $remotePath = $storage->buildPath(
+                            'mikrotik',
+                            $resolver->nameOf($device),
+                            $file['extension'],
+                            $at
+                        );
 
-                    $uploaded = $storage->upload(
+                        $uploaded = $storage->upload(
+                            $file['local_path'],
+                            $remotePath,
+                            (bool) $encrypt
+                        );
+
+                        $record->update([
+                            'disk' => 'download-host',
+                            'folder' => $uploaded['folder'],
+                            'filename' => $uploaded['filename'],
+                            'path' => $uploaded['path'],
+                            'size' => $uploaded['size'],
+                            'checksum' => $uploaded['checksum'],
+                            'encrypted' => $uploaded['encrypted'],
+                            'status' => 'success',
+                            'finished_at' => now(),
+                        ]);
+                    } catch (Throwable $e) {
+                        $record->update([
+                            'status' => 'failed',
+                            'error_message' => $e->getMessage(),
+                            'finished_at' => now(),
+                        ]);
+
+                        $uploadError = $e;
+                    }
+
+                    /*
+                    | کانال تلگرام: مستقل و بدون تأثیر روی آپلود.
+                    */
+                    $telegram->stageAndQueue(
+                        $record,
                         $file['local_path'],
-                        $remotePath,
-                        (bool) $encrypt
+                        $this->runAt
+                            ? 'mikrotik:' . $device->id . ':' . $file['type'] . ':' . $this->runAt
+                            : null
                     );
-
-                    $record->update([
-                        'disk' => 'download-host',
-                        'folder' => $uploaded['folder'],
-                        'filename' => $uploaded['filename'],
-                        'path' => $uploaded['path'],
-                        'size' => $uploaded['size'],
-                        'checksum' => $uploaded['checksum'],
-                        'encrypted' => $uploaded['encrypted'],
-                        'status' => 'success',
-                        'finished_at' => now(),
-                    ]);
-                } catch (Throwable $e) {
-                    $record->update([
-                        'status' => 'failed',
-                        'error_message' => $e->getMessage(),
-                        'finished_at' => now(),
-                    ]);
-
-                    throw $e;
                 } finally {
                     if (is_file($file['local_path'])) {
                         @unlink($file['local_path']);
                     }
+                }
+
+                /*
+                | رفتار قبلی: شکست آپلود با پرتاب استثنا به صف Retry سپرده می‌شود.
+                */
+                if ($uploadError) {
+                    throw $uploadError;
                 }
             }
 
@@ -136,6 +163,23 @@ class BackupMikroTikJob implements ShouldQueue
             ]);
 
             throw $e;
+        } finally {
+            /*
+            | هیچ فایل محلی (حتی فایل‌های پردازش‌نشده پس از خطا) باقی نمی‌ماند.
+            */
+            foreach ($files as $file) {
+                if (! empty($file['local_path']) && is_file($file['local_path'])) {
+                    @unlink($file['local_path']);
+                }
+            }
+
+            if (! empty($files[0]['local_path'])) {
+                $workDir = dirname($files[0]['local_path']);
+
+                if (is_dir($workDir)) {
+                    @rmdir($workDir);
+                }
+            }
         }
     }
 

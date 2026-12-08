@@ -30,6 +30,12 @@ class Backup extends Model
         'finished_at' => 'datetime',
     ];
 
+    /** Independent Telegram file deliveries for this backup. */
+    public function telegramDeliveries()
+    {
+        return $this->hasMany(BackupTelegramDelivery::class);
+    }
+
     public const TYPE_LABELS = [
         'mikrotik_binary' => 'بکاپ باینری MikroTik',
         'mikrotik_export' => 'Export تنظیمات MikroTik',

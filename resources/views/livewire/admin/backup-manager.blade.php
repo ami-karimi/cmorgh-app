@@ -40,6 +40,10 @@
                     تنظیمات هاست دانلود
                 </button>
 
+                <button wire:click="openTelegramSettings" class="rounded-2xl border px-4 py-3 text-sm font-bold transition {{ $telegramEventEnabled ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20' : 'border-zinc-700 bg-zinc-800/80 text-zinc-200 hover:bg-zinc-800' }}">
+                    تلگرام: {{ $telegramEventEnabled ? 'فعال' : 'غیرفعال' }}
+                </button>
+
                 <button wire:click="backupDatabaseNow" class="rounded-2xl bg-brand-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-brand-500/20 transition hover:bg-brand-600">
                     بکاپ الآن دیتابیس
                 </button>
@@ -241,6 +245,37 @@
                                     · <span class="text-rose-400">{{ \Illuminate\Support\Str::limit($backup->error_message, 70) }}</span>
                                 @endif
                             </p>
+
+                            @if($backup->relationLoaded('telegramDeliveries') && $backup->telegramDeliveries->isNotEmpty())
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    @foreach($backup->telegramDeliveries as $delivery)
+                                        <span class="rounded-lg border px-2 py-1 text-[10px] font-bold
+                                            {{ in_array($delivery->status, ['sent'], true) ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : '' }}
+                                            {{ in_array($delivery->status, ['failed', 'too_large'], true) ? 'border-rose-500/20 bg-rose-500/10 text-rose-300' : '' }}
+                                            {{ in_array($delivery->status, ['pending', 'sending'], true) ? 'border-amber-500/20 bg-amber-500/10 text-amber-300' : '' }}
+                                            {{ $delivery->status === 'skipped' ? 'border-zinc-700 bg-zinc-800 text-zinc-400' : '' }}">
+                                            تلگرام: {{ $delivery->status_label }}
+                                            @if($delivery->file_size > 0)
+                                                · {{ $delivery->size_for_humans }}
+                                            @endif
+                                        </span>
+
+                                        @if(in_array($delivery->status, ['failed', 'too_large'], true) && $delivery->staged_path)
+                                            <button wire:click="retryTelegramDelivery({{ $delivery->id }})"
+                                                    wire:loading.attr="disabled"
+                                                    class="rounded-lg bg-zinc-800 px-2 py-1 text-[10px] font-bold text-brand-300 transition hover:bg-zinc-700">
+                                                ارسال مجدد فایل
+                                            </button>
+                                        @endif
+
+                                        @if($delivery->error)
+                                            <span class="text-[10px] text-rose-400" title="{{ $delivery->error }}">
+                                                {{ \Illuminate\Support\Str::limit($delivery->error, 60) }}
+                                            </span>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
 
                         <div class="flex shrink-0 gap-2">
@@ -485,6 +520,105 @@
                     </button>
 
                     <button wire:click="saveStorageSettings" wire:loading.attr="disabled" class="flex-1 rounded-2xl bg-brand-500 py-3 text-sm font-bold text-white disabled:opacity-60">
+                        ذخیره تنظیمات
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Telegram file delivery modal --}}
+    @if($telegramModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-zinc-700 bg-zinc-900 p-6">
+                <h2 class="text-xl font-black text-white">ارسال فایل بکاپ به تلگرام</h2>
+                <p class="mt-2 text-xs leading-6 text-zinc-500">
+                    این کانال مستقل از آپلود اصلی است. اگر آپلود هاست دانلود ناموفق شود، فایل همچنان از تلگرام ارسال می‌شود و برعکس؛
+                    شکست تلگرام هرگز بکاپ را دوباره اجرا نمی‌کند.
+                </p>
+
+                <div class="mt-6 space-y-4">
+                    <label class="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4">
+                        <input wire:model="telegramEnabled" type="checkbox" class="h-4 w-4 rounded border-zinc-700 text-brand-500">
+                        <span class="text-sm font-bold text-zinc-200">ارسال فایل بکاپ به تلگرام فعال باشد</span>
+                    </label>
+
+                    <div>
+                        <label class="mb-2 block text-xs font-bold text-zinc-400">انواع بکاپی که ارسال می‌شوند</label>
+                        <div class="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4">
+                            @foreach(\App\Models\Backup::TYPE_LABELS as $typeKey => $typeLabel)
+                                <label class="flex items-center gap-3 text-xs font-bold text-zinc-300">
+                                    <input wire:model="telegramTypes" type="checkbox" value="{{ $typeKey }}" class="h-4 w-4 rounded border-zinc-700 text-brand-500">
+                                    {{ $typeLabel }}
+                                </label>
+                            @endforeach
+                        </div>
+                        <p class="mt-2 text-[11px] text-zinc-500">اگر هیچ موردی انتخاب نشود، همه انواع ارسال می‌شوند.</p>
+                        @error('telegramTypes.*') <p class="mt-2 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label class="mb-2 block text-xs font-bold text-zinc-400">حداکثر حجم مجاز ارسال (مگابایت)</label>
+                        <input wire:model="telegramMaxSizeMb" type="number" min="1" max="2000" class="{{ $input }}">
+                        <p class="mt-2 text-[11px] leading-5 text-zinc-500">
+                            سقف Bot API استاندارد ۵۰ مگابایت است (پیش‌فرض ۴۵ برای حاشیه اطمینان). با Local Bot API Server می‌توانید تا ۲۰۰۰ مگابایت بالا ببرید.
+                        </p>
+                        @error('telegramMaxSizeMb') <p class="mt-2 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+
+                    <label class="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4">
+                        <input wire:model="telegramNotifyStatus" type="checkbox" class="h-4 w-4 rounded border-zinc-700 text-brand-500">
+                        <span class="text-sm font-bold text-zinc-200">ارسال پیام وضعیت همراه فایل</span>
+                    </label>
+
+                    <div class="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4 text-[11px] leading-6 text-zinc-400">
+                        <p class="font-bold text-zinc-300">گیرندگان و قالب پیام</p>
+                        <p class="mt-1">
+                            {{ $telegramRecipients->count() }} گیرنده فعال ثبت شده است. انتخاب Chat ID مقصد، قالب پیام و Parse Mode
+                            در <a href="{{ route('admin.notifications.settings', ['tab' => 'events']) }}" class="text-brand-300 underline">تنظیمات اعلان‌های تلگرام</a>
+                            در رویداد «ارسال فایل پشتیبان» مدیریت می‌شود.
+                        </p>
+                    </div>
+
+                    <div class="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4">
+                        <p class="text-xs font-bold text-zinc-300">تست کانال</p>
+
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <select wire:model="telegramTestChatId" class="{{ $input }} sm:max-w-xs">
+                                <option value="">انتخاب گیرنده…</option>
+                                @foreach($telegramRecipients as $recipient)
+                                    <option value="{{ $recipient->chat_id }}">{{ $recipient->name }}</option>
+                                @endforeach
+                            </select>
+
+                            <button wire:click="testTelegramConnection" wire:loading.attr="disabled"
+                                    class="rounded-xl bg-zinc-800 px-3 py-2.5 text-xs font-bold text-brand-300 transition hover:bg-zinc-700 disabled:opacity-60">
+                                تست اتصال ربات
+                            </button>
+
+                            <button wire:click="sendTelegramTestFile" wire:loading.attr="disabled"
+                                    class="rounded-xl bg-zinc-800 px-3 py-2.5 text-xs font-bold text-emerald-300 transition hover:bg-zinc-700 disabled:opacity-60">
+                                تست ارسال فایل
+                            </button>
+                        </div>
+
+                        @error('telegramTestChatId') <p class="mt-2 text-xs text-rose-400">{{ $message }}</p> @enderror
+
+                        @if($telegramTestResult)
+                            <div class="mt-3 rounded-xl border p-3 text-xs
+                                {{ $telegramTestStatus ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/20 bg-rose-500/10 text-rose-300' }}">
+                                {{ $telegramTestResult }}
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="mt-6 flex gap-3">
+                    <button wire:click="$set('telegramModal', false)" class="flex-1 rounded-2xl bg-zinc-800 py-3 text-sm font-bold text-zinc-300">
+                        انصراف
+                    </button>
+
+                    <button wire:click="saveTelegramSettings" wire:loading.attr="disabled" class="flex-1 rounded-2xl bg-brand-500 py-3 text-sm font-bold text-white disabled:opacity-60">
                         ذخیره تنظیمات
                     </button>
                 </div>
