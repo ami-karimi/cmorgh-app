@@ -4,6 +4,7 @@
 @import './admin-sidebar.css';
 @import './dashboard.css';
 @import './mobile-navigation.css';
+@import './support-chat.css';
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* One locally hosted Persian family; no third-party font request. */

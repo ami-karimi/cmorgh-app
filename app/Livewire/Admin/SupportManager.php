@@ -45,6 +45,10 @@ class SupportManager extends Component
     public string $categoryAudience = 'all';
     public bool $categoryActive = true;
 
+    // Sidebar selections for the Telegram-style workspace
+    public ?int $selectedFaqId = null;
+    public ?int $selectedCategoryId = null;
+
     public function boot(): void
     {
         abort_unless(
@@ -80,6 +84,86 @@ class SupportManager extends Component
 
         $this->selectedTicket = $ticket->id;
         $this->reply = '';
+
+        $this->resetValidation();
+    }
+
+    public function backToList(): void
+    {
+        $this->selectedTicket = null;
+        $this->selectedFaqId = null;
+        $this->selectedCategoryId = null;
+        $this->reply = '';
+    }
+
+    public function showTicketsTab(): void
+    {
+        $this->tab = 'tickets';
+        $this->resetPage();
+    }
+
+    public function showFaqsTab(): void
+    {
+        $this->tab = 'faqs';
+        $this->resetPage('faqsPage');
+    }
+
+    public function showCategoriesTab(): void
+    {
+        $this->tab = 'categories';
+    }
+
+    public function selectFaq(int $id): void
+    {
+        $this->selectedFaqId = $id;
+    }
+
+    public function selectCategory(int $id): void
+    {
+        $this->selectedCategoryId = $id;
+    }
+
+    public function clearTicketSearch(): void
+    {
+        $this->search = '';
+        $this->resetPage();
+    }
+
+    public function clearFaqSearch(): void
+    {
+        $this->faqSearch = '';
+        $this->resetPage('faqsPage');
+    }
+
+    public function closeModals(): void
+    {
+        $this->faqModal = false;
+        $this->categoryModal = false;
+    }
+
+    public function previousTicketPage(): void
+    {
+        $this->previousPage('page');
+    }
+
+    public function nextTicketPage(): void
+    {
+        $this->nextPage('page');
+    }
+
+    public function previousFaqPage(): void
+    {
+        $this->previousPage('faqsPage');
+    }
+
+    public function nextFaqPage(): void
+    {
+        $this->nextPage('faqsPage');
+    }
+
+    public function reopenTicket(): void
+    {
+        $this->setStatus('in_progress');
     }
 
     public function sendReply(): void
@@ -112,11 +196,15 @@ class SupportManager extends Component
 
         $this->reply = '';
 
+        $this->dispatch('tg-reply-sent');
+
         session()->flash('success', 'پاسخ با موفقیت ارسال شد.');
     }
 
     public function setStatus(string $status): void
     {
+        abort_if(! $this->selectedTicket, 422);
+
         abort_unless(
             array_key_exists($status, SupportService::statuses()),
             422
@@ -130,6 +218,13 @@ class SupportManager extends Component
         ]);
 
         session()->flash('success', 'وضعیت تیکت تغییر کرد.');
+    }
+
+    public function useQuickReply(string $text): void
+    {
+        $this->reply = trim($this->reply) === ''
+            ? $text
+            : trim($this->reply) . "\n" . $text;
     }
 
     // FAQ
@@ -152,8 +247,10 @@ class SupportManager extends Component
             $this->faqQuestion = $faq->question;
             $this->faqAnswer = $faq->answer;
             $this->faqCategory = (string) ($faq->category_id ?? '');
+            $this->selectedFaqId = $faq->id;
         }
 
+        $this->tab = 'faqs';
         $this->faqModal = true;
     }
 
@@ -175,11 +272,15 @@ class SupportManager extends Component
         ];
 
         if ($this->editingFaqId) {
-            SupportFaq::findOrFail($this->editingFaqId)->update($data);
+            $faq = SupportFaq::findOrFail($this->editingFaqId);
+            $faq->update($data);
         } else {
-            SupportFaq::create($data + ['is_published' => true]);
+            $faq = SupportFaq::create($data + ['is_published' => true]);
+            $this->faqSearch = '';
+            $this->resetPage('faqsPage');
         }
 
+        $this->selectedFaqId = $faq->id;
         $this->faqModal = false;
 
         $this->reset([
@@ -206,6 +307,10 @@ class SupportManager extends Component
     public function deleteFaq(int $id): void
     {
         SupportFaq::findOrFail($id)->delete();
+
+        if ($this->selectedFaqId === $id) {
+            $this->selectedFaqId = null;
+        }
 
         session()->flash('success', 'سؤال متداول حذف شد.');
     }
@@ -235,8 +340,10 @@ class SupportManager extends Component
             $this->categoryIcon = $category->icon ?? '';
             $this->categoryAudience = $category->audience ?? 'all';
             $this->categoryActive = (bool) $category->is_active;
+            $this->selectedCategoryId = $category->id;
         }
 
+        $this->tab = 'categories';
         $this->categoryModal = true;
     }
 
@@ -260,15 +367,16 @@ class SupportManager extends Component
         ];
 
         if ($this->editingCategoryId) {
-            SupportCategory::findOrFail($this->editingCategoryId)
-                ->update($data);
+            $category = SupportCategory::findOrFail($this->editingCategoryId);
+            $category->update($data);
         } else {
-            SupportCategory::create($data + [
+            $category = SupportCategory::create($data + [
                     'slug' => Str::slug($this->categoryName)
                         . '-' . Str::lower(Str::random(6)),
                 ]);
         }
 
+        $this->selectedCategoryId = $category->id;
         $this->categoryModal = false;
 
         session()->flash('success', 'دسته‌بندی ذخیره شد.');
@@ -301,6 +409,10 @@ class SupportManager extends Component
 
         $category->delete();
 
+        if ($this->selectedCategoryId === $id) {
+            $this->selectedCategoryId = null;
+        }
+
         session()->flash('success', 'دسته‌بندی حذف شد.');
     }
 
@@ -310,6 +422,7 @@ class SupportManager extends Component
             'user',
             'category',
             'account',
+            'latestMessage',
         ])
             ->when($this->statusFilter, fn ($q) =>
             $q->where('status', $this->statusFilter)
@@ -325,11 +438,13 @@ class SupportManager extends Component
                         );
                 });
             })
-            ->latest()
+            ->orderByRaw('COALESCE(last_reply_at, created_at) DESC')
+            ->orderByDesc('id')
             ->paginate(15);
 
         $selected = $this->selectedTicket
             ? SupportTicket::with([
+                'messages' => fn ($q) => $q->orderBy('created_at')->orderBy('id'),
                 'messages.user',
                 'user',
                 'account',
@@ -345,29 +460,47 @@ class SupportManager extends Component
             ->orderBy('name')
             ->get();
 
-        $activeCategories = $categories->where('is_active', true);
-
         $faqs = SupportFaq::with('category')
-            ->when(trim($this->faqSearch), fn ($q) =>
-            $q->where('question', 'like', '%' . trim($this->faqSearch) . '%')
-            )
+            ->when(trim($this->faqSearch), function ($q) {
+                $term = trim($this->faqSearch);
+
+                $q->where(fn ($query) =>
+                    $query->where('question', 'like', "%{$term}%")
+                        ->orWhere('answer', 'like', "%{$term}%")
+                );
+            })
             ->latest()
             ->paginate(12, ['*'], 'faqsPage');
 
+        $selectedFaq = $this->selectedFaqId
+            ? SupportFaq::with('category')->find($this->selectedFaqId)
+            : null;
+
+        $selectedCategory = $this->selectedCategoryId
+            ? SupportCategory::withCount(['faqs', 'tickets'])
+                ->find($this->selectedCategoryId)
+            : null;
+
+        $statusCounts = SupportTicket::query()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         $stats = [
-            'total' => SupportTicket::count(),
-            'open' => SupportTicket::where('status', 'open')->count(),
-            'answered' => SupportTicket::where('status', 'answered')->count(),
-            'closed' => SupportTicket::where('status', 'closed')->count(),
+            'total' => (int) $statusCounts->sum(),
+            'open' => (int) $statusCounts->only(['new', 'in_progress', 'waiting_customer'])->sum(),
+            'answered' => (int) ($statusCounts['answered'] ?? 0),
+            'closed' => (int) (($statusCounts['closed'] ?? 0) + ($statusCounts['resolved'] ?? 0)),
         ];
 
         return view('livewire.admin.support-manager', compact(
             'tickets',
             'selected',
             'categories',
-            'activeCategories',
             'faqs',
-            'stats'
+            'stats',
+            'selectedFaq',
+            'selectedCategory'
         ));
     }
 }

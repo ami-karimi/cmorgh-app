@@ -1,618 +1,726 @@
 @php
     $statuses = \App\Services\SupportService::statuses();
 
-    $panel = 'rounded-3xl border border-zinc-800/80 bg-zinc-900/70 shadow-xl shadow-black/5';
-    $input = 'w-full rounded-2xl border border-zinc-700/80 bg-zinc-950/60 px-4 py-3 text-sm text-zinc-200 placeholder:text-zinc-600 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10';
-
-    $tabBase = 'inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition-all';
-    $tabActive = 'bg-brand-500 text-white shadow-lg shadow-brand-500/20';
-    $tabInactive = 'text-zinc-400 hover:bg-zinc-800 hover:text-white';
-
-    $ticketStatusColors = [
-        'open' => 'bg-sky-500/10 text-sky-300 border-sky-500/20',
-        'pending' => 'bg-amber-500/10 text-amber-300 border-amber-500/20',
-        'answered' => 'bg-violet-500/10 text-violet-300 border-violet-500/20',
-        'closed' => 'bg-zinc-800 text-zinc-400 border-zinc-700',
+    $faDigitMap = [
+        "0" => "۰", "1" => "۱", "2" => "۲", "3" => "۳", "4" => "۴",
+        "5" => "۵", "6" => "۶", "7" => "۷", "8" => "۸", "9" => "۹",
     ];
+    $fa = fn ($value) => strtr((string) $value, $faDigitMap);
+    $statusClass = fn ($status) => "is-" . str_replace("_", "-", (string) $status);
+
+    $initial = function ($name) {
+        $name = trim((string) $name);
+
+        return $name === "" ? "؟" : mb_substr($name, 0, 1);
+    };
+
+    $chatTime = function ($date) use ($fa) {
+        if (! $date) {
+            return "";
+        }
+
+        $carbon = \Carbon\Carbon::parse($date);
+
+        if ($carbon->isToday()) {
+            return $fa(jdate($date)->format("H:i"));
+        }
+
+        if ($carbon->isYesterday()) {
+            return "دیروز";
+        }
+
+        return $fa(jdate($date)->format("Y/m/d"));
+    };
+
+    $clock = fn ($date) => $date ? $fa(jdate($date)->format("H:i")) : "";
+
+    $dayLabel = function ($date) use ($fa) {
+        $carbon = \Carbon\Carbon::parse($date);
+
+        if ($carbon->isToday()) {
+            return "امروز";
+        }
+
+        if ($carbon->isYesterday()) {
+            return "دیروز";
+        }
+
+        return $fa(jdate($date)->format("Y/m/d"));
+    };
+
+    $preview = function ($ticket) {
+        $text = $ticket->latestMessage?->message ?? $ticket->initial_message ?? "";
+
+        return \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish((string) $text), 44);
+    };
+
+    $avatarPalettes = [
+        ["#5eb5f7", "#2e6fa3"],
+        ["#7dd3a8", "#2f8a63"],
+        ["#f7b955", "#b5761d"],
+        ["#c4a7ff", "#6d4fc9"],
+        ["#ff9db5", "#b84363"],
+        ["#8fd8d2", "#2c7f7a"],
+    ];
+    $avatarFor = fn ($seed) => $avatarPalettes[abs((int) $seed) % count($avatarPalettes)];
+
+    $audiences = [
+        "all" => "همه مخاطبان",
+        "customers" => "مشتریان",
+        "agents" => "نمایندگان",
+    ];
+    $priorities = [
+        "low" => "کم",
+        "normal" => "عادی",
+        "high" => "بالا",
+        "urgent" => "فوری",
+    ];
+
+    $selectedMessages = $selected ? $selected->messages : collect();
+    $totalMessages = $selectedMessages->count();
+    $hasSelection = match ($tab) {
+        "faqs" => $selectedFaq !== null,
+        "categories" => $selectedCategory !== null,
+        default => $selected !== null,
+    };
 @endphp
 
-<div
-    dir="rtl"
-    x-data="{ faqOpen: @entangle('faqModal'), categoryOpen: @entangle('categoryModal') }"
-    @keydown.escape.window="faqOpen = false; categoryOpen = false"
-    class="min-h-full space-y-6 pb-10"
->
-    {{-- Header --}}
-    <section class="relative overflow-hidden rounded-3xl border border-zinc-800/80 bg-gradient-to-br from-zinc-900 via-zinc-900 to-brand-950/30 p-5 sm:p-7">
-        <div class="absolute -left-20 -top-20 h-56 w-56 rounded-full bg-brand-500/10 blur-3xl"></div>
-
-        <div class="relative flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
-            <div>
-                <div class="mb-3 flex items-center gap-2 text-xs font-bold text-brand-300">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-500/10">
-                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5m7-2a8 8 0 11-16 0 8 8 0 0116 0z"/>
-                        </svg>
-                    </span>
-                    مرکز پاسخ‌گویی
-                </div>
-
-                <h1 class="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                    مدیریت پشتیبانی
-                </h1>
-
-                <p class="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">
-                    مدیریت تیکت‌ها، پاسخ‌گویی به کاربران، FAQها و دسته‌بندی‌های پشتیبانی
-                </p>
-            </div>
-
-            <div class="flex flex-wrap gap-3">
-                <button
-                    type="button"
-                    wire:click="$set('faqModal', true)"
-                    class="inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-brand-500/20 transition hover:bg-brand-600"
-                >
-                    <span class="text-lg leading-none">+</span>
-                    FAQ جدید
-                </button>
-
-                <button
-                    type="button"
-                    wire:click="openCategory"
-                    class="inline-flex items-center justify-center gap-2 rounded-2xl border border-zinc-700 bg-zinc-800/80 px-4 py-3 text-sm font-bold text-zinc-200 transition hover:border-brand-500/50 hover:bg-zinc-800 hover:text-white"
-                >
-                    <span class="text-lg leading-none">+</span>
-                    دسته‌بندی جدید
-                </button>
-            </div>
-        </div>
-    </section>
-
-    {{-- Flash messages --}}
-    @if(session('success'))
-        <div class="flex items-start gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
-            <span class="mt-0.5 text-lg">✓</span>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="flex items-start gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 text-sm text-rose-300">
-            <span class="mt-0.5 text-lg">!</span>
-            <span>{{ session('error') }}</span>
-        </div>
-    @endif
-
-    {{-- Quick stats --}}
-    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="{{ $panel }} p-4 sm:p-5">
-            <div class="flex items-center justify-between">
-                <span class="text-xs text-zinc-500">کل تیکت‌ها</span>
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-300">◌</span>
-            </div>
-            <p class="mt-4 text-2xl font-black text-white">{{ $tickets->count() }}</p>
-            <p class="mt-1 text-[11px] text-zinc-600">نمایش آخرین ۵۰ تیکت</p>
-        </div>
-
-        <div class="{{ $panel }} p-4 sm:p-5">
-            <div class="flex items-center justify-between">
-                <span class="text-xs text-zinc-500">باز / در انتظار</span>
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-300">◷</span>
-            </div>
-            <p class="mt-4 text-2xl font-black text-white">
-                {{ $tickets->whereIn('status', ['open', 'pending'])->count() }}
-            </p>
-            <p class="mt-1 text-[11px] text-zinc-600">نیازمند پیگیری</p>
-        </div>
-
-        <div class="{{ $panel }} p-4 sm:p-5">
-            <div class="flex items-center justify-between">
-                <span class="text-xs text-zinc-500">سؤالات متداول</span>
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300">?</span>
-            </div>
-            <p class="mt-4 text-2xl font-black text-white">{{ $faqs->count() }}</p>
-            <p class="mt-1 text-[11px] text-zinc-600">محتوای منتشرشده</p>
-        </div>
-
-        <div class="{{ $panel }} p-4 sm:p-5">
-            <div class="flex items-center justify-between">
-                <span class="text-xs text-zinc-500">دسته‌بندی‌ها</span>
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-300">◈</span>
-            </div>
-            <p class="mt-4 text-2xl font-black text-white">
-                {{ $categories->where('is_active', true)->count() }}
-            </p>
-            <p class="mt-1 text-[11px] text-zinc-600">دسته‌بندی فعال</p>
-        </div>
-    </section>
-
-    {{-- Tabs --}}
-    <div class="flex flex-wrap items-center gap-2 border-b border-zinc-800 pb-3">
-        <button
-            type="button"
-            wire:click="$set('tab', 'tickets')"
-            class="{{ $tabBase }} {{ $tab === 'tickets' ? $tabActive : $tabInactive }}"
-        >
-            <span>تیکت‌ها</span>
-            <span class="rounded-lg bg-black/15 px-2 py-0.5 text-xs">{{ $tickets->count() }}</span>
-        </button>
-
-        <button
-            type="button"
-            wire:click="$set('tab', 'faqs')"
-            class="{{ $tabBase }} {{ $tab === 'faqs' ? $tabActive : $tabInactive }}"
-        >
-            <span>سؤالات متداول</span>
-            <span class="rounded-lg bg-black/15 px-2 py-0.5 text-xs">{{ $faqs->count() }}</span>
-        </button>
-
-        <button
-            type="button"
-            wire:click="$set('tab', 'categories')"
-            class="{{ $tabBase }} {{ $tab === 'categories' ? $tabActive : $tabInactive }}"
-        >
-            <span>دسته‌بندی‌ها</span>
-            <span class="rounded-lg bg-black/15 px-2 py-0.5 text-xs">{{ $categories->count() }}</span>
-        </button>
-    </div>
-
-    {{-- Tickets --}}
-    @if($tab === 'tickets')
-        <section class="grid gap-5 xl:grid-cols-12">
-
-            {{-- Ticket list --}}
-            <div class="space-y-4 xl:col-span-5">
-                <div class="{{ $panel }} p-4">
-                    <div class="mb-3 flex items-center justify-between">
-                        <div>
-                            <h2 class="font-bold text-white">صندوق تیکت‌ها</h2>
-                            <p class="mt-1 text-xs text-zinc-500">برای مشاهده جزئیات، یک تیکت را انتخاب کنید</p>
-                        </div>
-
-                        <span wire:loading wire:target="statusFilter" class="text-xs text-brand-300">
-                            در حال بارگذاری...
-                        </span>
-                    </div>
-
-                    <select wire:model.live="statusFilter" class="{{ $input }}">
-                        <option value="">همه وضعیت‌ها</option>
-                        @foreach($statuses as $key => $label)
-                            <option value="{{ $key }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="space-y-2">
-                    @forelse($tickets as $ticket)
-                        @php
-                            $statusClass = $ticketStatusColors[$ticket->status] ?? 'bg-zinc-800 text-zinc-400 border-zinc-700';
-                        @endphp
-
-                        <button
-                            type="button"
-                            wire:click="openTicket({{ $ticket->id }})"
-                            class="group w-full rounded-2xl border p-4 text-right transition-all
-                            {{ $selectedTicket === $ticket->id
-                                ? 'border-brand-500/70 bg-brand-500/10 shadow-lg shadow-brand-500/5'
-                                : 'border-zinc-800 bg-zinc-900/60 hover:border-zinc-700 hover:bg-zinc-900' }}"
-                        >
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="min-w-0">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-black text-brand-300">
-                                            #{{ $ticket->number }}
-                                        </span>
-
-                                        <span class="truncate text-sm font-bold text-white">
-                                            {{ $ticket->subject }}
-                                        </span>
-                                    </div>
-
-                                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
-                                        <span>{{ $ticket->user->name ?? 'کاربر' }}</span>
-                                        <span>{{ $ticket->category->name ?? 'عمومی' }}</span>
-                                    </div>
-                                </div>
-
-                                <span class="shrink-0 rounded-lg border px-2 py-1 text-[10px] font-bold {{ $statusClass }}">
-                                    {{ $ticket->status_label }}
-                                </span>
-                            </div>
-                        </button>
-                    @empty
-                        <div class="{{ $panel }} p-10 text-center">
-                            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-800 text-2xl text-zinc-500">
-                                ◌
-                            </div>
-                            <h3 class="mt-4 font-bold text-zinc-300">تیکتی پیدا نشد</h3>
-                            <p class="mt-2 text-xs text-zinc-600">در این وضعیت تیکتی برای نمایش وجود ندارد.</p>
-                        </div>
-                    @endforelse
-                </div>
-            </div>
-
-            {{-- Ticket details --}}
-            <div class="xl:col-span-7">
-                <div class="{{ $panel }} flex min-h-[620px] flex-col overflow-hidden">
-                    @if($selected)
-                        <div class="border-b border-zinc-800 p-5 sm:p-6">
-                            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                <div class="min-w-0">
-                                    <div class="mb-2 flex items-center gap-2">
-                                        <span class="text-xs font-black text-brand-300">
-                                            #{{ $selected->number }}
-                                        </span>
-
-                                        <span class="rounded-lg bg-zinc-800 px-2 py-1 text-[10px] text-zinc-400">
-                                            {{ $selected->category->name ?? 'عمومی' }}
-                                        </span>
-                                    </div>
-
-                                    <h2 class="truncate text-lg font-black text-white">
-                                        {{ $selected->subject }}
-                                    </h2>
-
-                                    <p class="mt-2 text-xs text-zinc-500">
-                                        ارسال‌شده توسط
-                                        <span class="text-zinc-300">{{ $selected->user->name ?? 'کاربر' }}</span>
-                                    </p>
-                                </div>
-
-                                <div class="flex flex-wrap gap-2">
-                                    @foreach($statuses as $key => $label)
-                                        <button
-                                            type="button"
-                                            wire:click="setStatus('{{ $key }}')"
-                                            wire:loading.attr="disabled"
-                                            class="rounded-xl border px-3 py-2 text-[11px] font-bold transition
-                                            {{ $selected->status === $key
-                                                ? 'border-brand-500 bg-brand-500 text-white'
-                                                : 'border-zinc-700 bg-zinc-800/70 text-zinc-400 hover:border-zinc-600 hover:text-white' }}"
-                                        >
-                                            {{ $label }}
-                                        </button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="flex-1 space-y-4 overflow-y-auto bg-zinc-950/30 p-4 sm:p-6">
-                            @forelse($selected->messages as $message)
-                                @php
-                                    $isMine = $message->user_id === auth()->id();
-                                @endphp
-
-                                <div class="flex {{ $isMine ? 'justify-start' : 'justify-end' }}">
-                                    <div class="max-w-[92%] rounded-2xl border p-4 sm:max-w-[78%]
-                                        {{ $isMine
-                                            ? 'border-brand-500/20 bg-brand-500/10'
-                                            : 'border-zinc-800 bg-zinc-900' }}"
-                                    >
-                                        <div class="mb-2 flex items-center justify-between gap-4">
-                                            <span class="text-xs font-bold {{ $isMine ? 'text-brand-300' : 'text-zinc-300' }}">
-                                                {{ $message->user->name ?? 'سیستم' }}
-                                            </span>
-
-                                            @if($isMine)
-                                                <span class="text-[10px] text-brand-400">پاسخ شما</span>
-                                            @endif
-                                        </div>
-
-                                        <p class="whitespace-pre-line text-sm leading-7 text-zinc-300">
-                                            {{ $message->message }}
-                                        </p>
-                                    </div>
-                                </div>
-                            @empty
-                                <div class="py-16 text-center text-sm text-zinc-600">
-                                    هنوز پیامی برای این تیکت ثبت نشده است.
-                                </div>
-                            @endforelse
-                        </div>
-
-                        @if($selected->status !== 'closed')
-                            <div class="border-t border-zinc-800 bg-zinc-900/80 p-4 sm:p-5">
-                                <label class="mb-2 block text-xs font-bold text-zinc-400">
-                                    پاسخ کارشناس
-                                </label>
-
-                                <textarea
-                                    wire:model="reply"
-                                    rows="4"
-                                    class="{{ $input }}"
-                                    placeholder="پاسخ خود را برای کاربر بنویسید..."
-                                ></textarea>
-
-                                @error('reply')
-                                <p class="mt-2 text-xs text-rose-400">{{ $message }}</p>
-                                @enderror
-
-                                <div class="mt-3 flex items-center justify-between gap-3">
-                                    <span class="text-[11px] text-zinc-600">
-                                        پاسخ شما برای کاربر ثبت و ارسال می‌شود.
-                                    </span>
-
-                                    <button
-                                        type="button"
-                                        wire:click="sendReply"
-                                        wire:loading.attr="disabled"
-                                        wire:target="sendReply"
-                                        class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-500/20 transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        <span wire:loading.remove wire:target="sendReply">ارسال پاسخ</span>
-                                        <span wire:loading wire:target="sendReply">در حال ارسال...</span>
-                                    </button>
-                                </div>
-                            </div>
-                        @else
-                            <div class="border-t border-zinc-800 bg-zinc-900/80 p-4 text-center text-sm text-zinc-500">
-                                این تیکت بسته شده است و امکان ارسال پاسخ جدید ندارد.
-                            </div>
-                        @endif
+<div dir="rtl" class="tg-support" x-data="{}" @keydown.escape.window="$wire.closeModals()">
+    @if(session("success") || session("error"))
+        <div class="tg-toasts" x-data="{ show: true }" x-init="setTimeout(() => show = false, 5200)" x-show="show" x-transition>
+            <div class="tg-toast {{ session("error") ? "is-error" : "" }}" role="status">
+                <span class="tg-toast-icon">
+                    @if(session("error"))
+                        <x-icon name="alert" />
                     @else
-                        <div class="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                            <div class="flex h-20 w-20 items-center justify-center rounded-3xl bg-brand-500/10 text-3xl text-brand-300">
-                                ◌
-                            </div>
+                        <x-icon name="check" />
+                    @endif
+                </span>
+                <p>{{ session("success") ?? session("error") }}</p>
+                <button type="button" @click="show = false" aria-label="بستن اعلان">
+                    <x-icon name="close" />
+                </button>
+            </div>
+        </div>
+    @endif
 
-                            <h2 class="mt-5 text-lg font-bold text-zinc-300">
-                                تیکتی انتخاب نشده است
-                            </h2>
+    <div class="tg-shell">
+        <aside class="tg-sidebar {{ $hasSelection ? "tg-mobile-hidden" : "" }}" aria-label="فهرست گفتگوهای پشتیبانی">
+            <header class="tg-sidebar-head">
+                <div class="tg-brand-cluster">
+                    <span class="tg-brand-avatar"><x-icon name="support" /></span>
+                    <div class="tg-brand-text">
+                        <h1>پشتیبانی</h1>
+                        <p>همراه سیمرغ · مرکز پاسخ‌گویی</p>
+                    </div>
+                </div>
 
-                            <p class="mt-2 max-w-sm text-sm leading-6 text-zinc-600">
-                                از فهرست سمت راست یک تیکت را انتخاب کنید تا پیام‌ها و جزئیات آن نمایش داده شود.
-                            </p>
-                        </div>
+                <div class="tg-sidebar-actions" x-data="{ menu: false }" @click.outside="menu = false">
+                    <button type="button" class="tg-icon-btn" @click="menu = !menu" :aria-expanded="menu" aria-haspopup="true" aria-label="ایجاد و مدیریت">
+                        <x-icon name="more" />
+                    </button>
+                    <div class="tg-menu" x-show="menu" x-cloak x-transition.origin.top.left>
+                        <p class="tg-menu-title">ایجاد</p>
+                        <button type="button" class="tg-menu-item" wire:click="openFaq" @click="menu = false">
+                            <x-icon name="faq" />
+                            <span>سؤال متداول جدید</span>
+                        </button>
+                        <button type="button" class="tg-menu-item" wire:click="openCategory" @click="menu = false">
+                            <x-icon name="category" />
+                            <span>دسته‌بندی جدید</span>
+                        </button>
+                        <div class="tg-menu-sep"></div>
+                        <button type="button" class="tg-menu-item" wire:click="$refresh" @click="menu = false">
+                            <x-icon name="bolt" />
+                            <span>به‌روزرسانی فهرست</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <nav class="tg-folders" aria-label="بخش‌های پشتیبانی">
+                <button type="button" class="tg-folder {{ $tab === "tickets" ? "is-active" : "" }}" wire:click="showTicketsTab" aria-current="{{ $tab === "tickets" ? "page" : "false" }}">
+                    <x-icon name="chat" />
+                    <span>تیکت‌ها</span>
+                    <b>{{ $fa($stats["total"]) }}</b>
+                </button>
+                <button type="button" class="tg-folder {{ $tab === "faqs" ? "is-active" : "" }}" wire:click="showFaqsTab" aria-current="{{ $tab === "faqs" ? "page" : "false" }}">
+                    <x-icon name="faq" />
+                    <span>سؤالات</span>
+                    <b>{{ $fa($faqs->total()) }}</b>
+                </button>
+                <button type="button" class="tg-folder {{ $tab === "categories" ? "is-active" : "" }}" wire:click="showCategoriesTab" aria-current="{{ $tab === "categories" ? "page" : "false" }}">
+                    <x-icon name="category" />
+                    <span>دسته‌ها</span>
+                    <b>{{ $fa($categories->count()) }}</b>
+                </button>
+            </nav>
+
+            @if($tab === "tickets")
+                <div class="tg-search">
+                    <x-icon name="search" />
+                    <input type="search" wire:model.live.debounce.400ms="search" placeholder="جستجو در تیکت‌ها..." aria-label="جستجو در تیکت‌ها">
+                    @if(trim($search) !== "")
+                        <button type="button" class="tg-search-clear" wire:click="clearTicketSearch" aria-label="پاک کردن جستجو">
+                            <x-icon name="close" />
+                        </button>
                     @endif
                 </div>
-            </div>
-        </section>
-    @endif
 
-    {{-- FAQs --}}
-    @if($tab === 'faqs')
-        <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            @forelse($faqs as $faq)
-                <article class="{{ $panel }} group p-5 transition hover:-translate-y-1 hover:border-brand-500/30">
-                    <div class="flex items-start justify-between gap-3">
-                        <span class="rounded-lg bg-brand-500/10 px-2.5 py-1 text-[10px] font-bold text-brand-300">
-                            {{ $faq->category->name ?? 'عمومی' }}
-                        </span>
-
-                        <span class="text-xs text-emerald-400">منتشر شده</span>
-                    </div>
-
-                    <h2 class="mt-5 text-base font-black leading-7 text-white">
-                        {{ $faq->question }}
-                    </h2>
-
-                    <div class="my-4 h-px bg-zinc-800"></div>
-
-                    <p class="line-clamp-5 whitespace-pre-line text-sm leading-7 text-zinc-400">
-                        {{ $faq->answer }}
-                    </p>
-                </article>
-            @empty
-                <div class="col-span-full rounded-3xl border border-dashed border-zinc-700 p-14 text-center">
-                    <div class="text-3xl text-zinc-600">?</div>
-                    <p class="mt-4 text-sm text-zinc-500">هنوز FAQ ثبت نشده است.</p>
-                </div>
-            @endforelse
-        </section>
-    @endif
-
-    {{-- Categories --}}
-    @if($tab === 'categories')
-        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            @forelse($categories as $category)
-                <article class="{{ $panel }} group p-5 transition hover:-translate-y-1 hover:border-brand-500/30">
-                    <div class="flex items-start justify-between">
-                        <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/10 text-2xl text-brand-300">
-                            {{ $category->icon ?: '◈' }}
-                        </span>
-
-                        <span class="rounded-lg border px-2.5 py-1 text-[10px] font-bold
-                            {{ $category->is_active
-                                ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
-                                : 'border-zinc-700 bg-zinc-800 text-zinc-500' }}"
-                        >
-                            {{ $category->is_active ? 'فعال' : 'غیرفعال' }}
-                        </span>
-                    </div>
-
-                    <h2 class="mt-5 text-lg font-black text-white">
-                        {{ $category->name }}
-                    </h2>
-
-                    <p class="mt-2 min-h-12 text-sm leading-6 text-zinc-500">
-                        {{ $category->description ?: 'برای این دسته‌بندی توضیحی ثبت نشده است.' }}
-                    </p>
-
-                    <div class="mt-5 grid grid-cols-2 gap-2">
-                        <div class="rounded-xl bg-zinc-950/60 p-3">
-                            <p class="text-[10px] text-zinc-600">FAQ</p>
-                            <p class="mt-1 font-black text-zinc-200">{{ $category->faqs_count }}</p>
-                        </div>
-
-                        <div class="rounded-xl bg-zinc-950/60 p-3">
-                            <p class="text-[10px] text-zinc-600">تیکت</p>
-                            <p class="mt-1 font-black text-zinc-200">{{ $category->tickets_count }}</p>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 flex gap-2">
-                        <button
-                            type="button"
-                            wire:click="openCategory({{ $category->id }})"
-                            class="flex-1 rounded-xl bg-zinc-800 py-2.5 text-xs font-bold text-brand-300 transition hover:bg-zinc-700"
-                        >
-                            ویرایش
-                        </button>
-
-                        <button
-                            type="button"
-                            wire:click="toggleCategory({{ $category->id }})"
-                            class="rounded-xl bg-zinc-800 px-3 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-zinc-700"
-                        >
-                            {{ $category->is_active ? 'غیرفعال' : 'فعال' }}
-                        </button>
-
-                        <button
-                            type="button"
-                            wire:click="deleteCategory({{ $category->id }})"
-                            wire:confirm="آیا از حذف این دسته‌بندی مطمئن هستید؟"
-                            class="rounded-xl bg-rose-500/10 px-3 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20"
-                        >
-                            حذف
-                        </button>
-                    </div>
-                </article>
-            @empty
-                <div class="col-span-full rounded-3xl border border-dashed border-zinc-700 p-14 text-center">
-                    <div class="text-3xl text-zinc-600">◈</div>
-                    <p class="mt-4 text-sm text-zinc-500">هنوز دسته‌بندی پشتیبانی ایجاد نشده است.</p>
-                </div>
-            @endforelse
-        </section>
-    @endif
-
-    {{-- FAQ modal --}}
-    @if($faqModal)
-        <div
-            x-show="faqOpen"
-            x-cloak
-            x-transition.opacity
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-        >
-            <div
-                @click.stop
-                x-transition.scale
-                class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl sm:p-7"
-            >
-                <div class="mb-6 flex items-start justify-between gap-4">
-                    <div>
-                        <h2 class="text-xl font-black text-white">افزودن FAQ جدید</h2>
-                        <p class="mt-2 text-xs text-zinc-500">یک پاسخ آماده برای سؤالات پرتکرار کاربران ایجاد کنید.</p>
-                    </div>
-
-                    <button
-                        type="button"
-                        wire:click="$set('faqModal', false)"
-                        class="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-800 text-zinc-400 transition hover:bg-zinc-700 hover:text-white"
-                    >
-                        ×
-                    </button>
-                </div>
-
-                <div class="space-y-4">
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">سؤال</label>
-                        <input wire:model="faqQuestion" class="{{ $input }}" placeholder="مثلاً: چگونه سرویس خود را تمدید کنم؟">
-                        @error('faqQuestion') <p class="mt-2 text-xs text-rose-400">{{ $message }}</p> @enderror
-                    </div>
-
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">پاسخ کامل</label>
-                        <textarea wire:model="faqAnswer" rows="8" class="{{ $input }}" placeholder="پاسخ دقیق و قابل فهم را وارد کنید..."></textarea>
-                        @error('faqAnswer') <p class="mt-2 text-xs text-rose-400">{{ $message }}</p> @enderror
-                    </div>
-
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">دسته‌بندی</label>
-                        <select wire:model="faqCategory" class="{{ $input }}">
-                            <option value="">دسته‌بندی عمومی</option>
-                            @foreach($activeCategories as $category)
-                                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                <div class="tg-list-toolbar">
+                    <div class="tg-select-wrap">
+                        <x-icon name="filter" />
+                        <select wire:model.live="statusFilter" aria-label="فیلتر وضعیت تیکت">
+                            <option value="">همه وضعیت‌ها</option>
+                            @foreach($statuses as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
+                    <span class="tg-list-count">{{ $fa($tickets->total()) }} تیکت</span>
                 </div>
 
-                <div class="mt-6 flex gap-3">
-                    <button type="button" wire:click="$set('faqModal', false)" class="flex-1 rounded-2xl bg-zinc-800 py-3 text-sm font-bold text-zinc-300 transition hover:bg-zinc-700">
-                        انصراف
-                    </button>
+                <div class="tg-list" wire:loading.class="is-loading" wire:target="search,statusFilter,openTicket">
+                    @forelse($tickets as $ticket)
+                        @php
+                            $isActive = $selected && $selected->id === $ticket->id;
+                            $av = $avatarFor($ticket->user_id ?? $ticket->id);
+                            $activity = $ticket->last_reply_at ?? $ticket->updated_at ?? $ticket->created_at;
+                            $status = $ticket->status;
+                        @endphp
+                        <button type="button" wire:key="ticket-row-{{ $ticket->id }}" wire:click="openTicket({{ $ticket->id }})" class="tg-chat-row {{ $isActive ? "is-active" : "" }}" aria-current="{{ $isActive ? "true" : "false" }}" title="#{{ $ticket->number }} · {{ $ticket->category?->name ?? "عمومی" }}">
+                            <span class="tg-avatar" style="--av1: {{ $av[0] }}; --av2: {{ $av[1] }};">
+                                {{ $fa($initial($ticket->user?->name ?? "کاربر")) }}
+                                @if(in_array($status, ["new", "in_progress", "waiting_customer"], true))
+                                    <span class="tg-presence {{ $status === "waiting_customer" ? "is-away" : "" }}"></span>
+                                @endif
+                            </span>
+                            <span class="tg-chat-row-main">
+                                <span class="tg-chat-row-top">
+                                    <b class="tg-chat-name">{{ $ticket->subject }}</b>
+                                    <time>{{ $chatTime($activity) }}</time>
+                                </span>
+                                <span class="tg-chat-row-bottom">
+                                    <span class="tg-chat-preview"><span class="tg-chat-user">{{ $ticket->user?->name ?? "کاربر" }}:</span> {{ $preview($ticket) ?: "بدون پیام" }}</span>
+                                    <span class="tg-status {{ $statusClass($status) }}">{{ $statuses[$status] ?? $ticket->status_label }}</span>
+                                </span>
+                            </span>
+                        </button>
+                    @empty
+                        <div class="tg-list-empty">
+                            <x-icon name="inbox" />
+                            <b>تیکتی پیدا نشد</b>
+                            <p>عبارت جستجو یا فیلتر وضعیت را تغییر دهید.</p>
+                        </div>
+                    @endforelse
+                </div>
 
-                    <button type="button" wire:click="saveFaq" wire:loading.attr="disabled" class="flex-1 rounded-2xl bg-brand-500 py-3 text-sm font-bold text-white transition hover:bg-brand-600 disabled:opacity-60">
-                        ذخیره FAQ
+                @if($tickets->hasPages())
+                    <div class="tg-pager">
+                        <button type="button" wire:click="previousTicketPage" @disabled($tickets->onFirstPage()) aria-label="صفحه قبل">
+                            <x-icon name="chevron-right" />
+                        </button>
+                        <span>صفحه {{ $fa($tickets->currentPage()) }} از {{ $fa($tickets->lastPage()) }}</span>
+                        <button type="button" wire:click="nextTicketPage" @disabled(! $tickets->hasMorePages()) aria-label="صفحه بعد">
+                            <x-icon name="chevron-left" />
+                        </button>
+                    </div>
+                @endif
+            @elseif($tab === "faqs")
+                <div class="tg-search">
+                    <x-icon name="search" />
+                    <input type="search" wire:model.live.debounce.400ms="faqSearch" placeholder="جستجو در سؤالات متداول..." aria-label="جستجو در سؤالات متداول">
+                    @if(trim($faqSearch) !== "")
+                        <button type="button" class="tg-search-clear" wire:click="clearFaqSearch" aria-label="پاک کردن جستجو">
+                            <x-icon name="close" />
+                        </button>
+                    @endif
+                </div>
+
+                <div class="tg-list-toolbar">
+                    <span class="tg-list-caption">مرکز دانش کاربران</span>
+                    <span class="tg-list-count">{{ $fa($faqs->total()) }} سؤال</span>
+                </div>
+
+                <div class="tg-list" wire:loading.class="is-loading" wire:target="faqSearch,selectFaq">
+                    @forelse($faqs as $faq)
+                        @php $isActive = $selectedFaq && $selectedFaq->id === $faq->id; @endphp
+                        <button type="button" wire:key="faq-row-{{ $faq->id }}" wire:click="selectFaq({{ $faq->id }})" class="tg-chat-row {{ $isActive ? "is-active" : "" }}" aria-current="{{ $isActive ? "true" : "false" }}">
+                            <span class="tg-doc-avatar">
+                                @if($faq->is_published)
+                                    <x-icon name="faq" />
+                                @else
+                                    <x-icon name="eye-off" />
+                                @endif
+                            </span>
+                            <span class="tg-chat-row-main">
+                                <span class="tg-chat-row-top">
+                                    <b class="tg-chat-name">{{ $faq->question }}</b>
+                                    <time>{{ $chatTime($faq->updated_at) }}</time>
+                                </span>
+                                <span class="tg-chat-row-bottom">
+                                    <span class="tg-chat-preview">{{ $faq->category?->name ?? "عمومی" }}</span>
+                                    <span class="tg-pill {{ $faq->is_published ? "is-green" : "is-muted" }}">{{ $faq->is_published ? "منتشرشده" : "پیش‌نویس" }}</span>
+                                </span>
+                            </span>
+                        </button>
+                    @empty
+                        <div class="tg-list-empty">
+                            <x-icon name="faq" />
+                            <b>سؤالی پیدا نشد</b>
+                            <p>عبارت جستجو را تغییر دهید یا یک سؤال متداول جدید بسازید.</p>
+                        </div>
+                    @endforelse
+                </div>
+
+                @if($faqs->hasPages())
+                    <div class="tg-pager">
+                        <button type="button" wire:click="previousFaqPage" @disabled($faqs->onFirstPage()) aria-label="صفحه قبل">
+                            <x-icon name="chevron-right" />
+                        </button>
+                        <span>صفحه {{ $fa($faqs->currentPage()) }} از {{ $fa($faqs->lastPage()) }}</span>
+                        <button type="button" wire:click="nextFaqPage" @disabled(! $faqs->hasMorePages()) aria-label="صفحه بعد">
+                            <x-icon name="chevron-left" />
+                        </button>
+                    </div>
+                @endif
+            @else
+                <div class="tg-list-toolbar">
+                    <span class="tg-list-caption">دسته‌بندی‌های پشتیبانی</span>
+                    <span class="tg-list-count">{{ $fa($categories->where("is_active", true)->count()) }} فعال</span>
+                </div>
+
+                <div class="tg-list" wire:loading.class="is-loading" wire:target="selectCategory">
+                    @forelse($categories as $category)
+                        @php $isActive = $selectedCategory && $selectedCategory->id === $category->id; @endphp
+                        <button type="button" wire:key="category-row-{{ $category->id }}" wire:click="selectCategory({{ $category->id }})" class="tg-chat-row {{ $isActive ? "is-active" : "" }}" aria-current="{{ $isActive ? "true" : "false" }}">
+                            @if($category->icon)
+                                <span class="tg-doc-avatar" style="font-size: 20px;">{{ $category->icon }}</span>
+                            @else
+                                <span class="tg-doc-avatar"><x-icon name="category" /></span>
+                            @endif
+                            <span class="tg-chat-row-main">
+                                <span class="tg-chat-row-top">
+                                    <b class="tg-chat-name">{{ $category->name }}</b>
+                                    <span class="tg-chat-time">{{ $fa($category->faqs_count) }} سؤال</span>
+                                </span>
+                                <span class="tg-chat-row-bottom">
+                                    <span class="tg-chat-preview">{{ $fa($category->tickets_count) }} تیکت · {{ $audiences[$category->audience] ?? "همه مخاطبان" }}</span>
+                                    <span class="tg-pill {{ $category->is_active ? "is-green" : "is-muted" }}">{{ $category->is_active ? "فعال" : "غیرفعال" }}</span>
+                                </span>
+                            </span>
+                        </button>
+                    @empty
+                        <div class="tg-list-empty">
+                            <x-icon name="category" />
+                            <b>دسته‌بندی‌ای ثبت نشده است</b>
+                            <p>با منوی بالای صفحه یک دسته‌بندی بسازید تا تیکت‌ها مرتب شوند.</p>
+                        </div>
+                    @endforelse
+                </div>
+            @endif
+
+            <footer class="tg-sidebar-foot">
+                <span class="tg-foot-dot"></span>
+                <span>پنل مدیریت پشتیبانی</span>
+                <span class="tg-foot-spacer"></span>
+                <span>{{ $fa($stats["open"]) }} تیکت باز</span>
+            </footer>
+        </aside>
+
+        <section class="tg-main {{ $hasSelection ? "" : "tg-mobile-hidden" }}" aria-label="پنل گفتگو">
+            @if($tab === "tickets")
+                @if($selected)
+                    @php $av = $avatarFor($selected->user_id ?? $selected->id); @endphp
+                    <header class="tg-chat-head">
+                        <button type="button" class="tg-icon-btn tg-back-btn" wire:click="backToList" aria-label="بازگشت به فهرست">
+                            <x-icon name="arrow-right" />
+                        </button>
+                        <span class="tg-avatar tg-avatar--head" style="--av1: {{ $av[0] }}; --av2: {{ $av[1] }};">{{ $fa($initial($selected->user?->name ?? "کاربر")) }}</span>
+                        <div class="tg-chat-head-text">
+                            <h2>{{ $selected->user?->name ?? "کاربر" }}</h2>
+                            <p>
+                                <span class="tg-status-dot {{ $statusClass($selected->status) }}"></span>
+                                <span>{{ $statuses[$selected->status] ?? $selected->status_label }}</span>
+                                <span class="tg-dot-sep">·</span>
+                                <span>{{ $selected->category?->name ?? "عمومی" }}</span>
+                                <span class="tg-dot-sep">·</span>
+                                <span dir="ltr">#{{ $selected->number }}</span>
+                            </p>
+                        </div>
+                        <div class="tg-head-actions" x-data="{ statusMenu: false }" @click.outside="statusMenu = false">
+                            <button type="button" class="tg-icon-btn" @click="statusMenu = !statusMenu" :aria-expanded="statusMenu" aria-haspopup="true" aria-label="تغییر وضعیت تیکت">
+                                <x-icon name="more" />
+                            </button>
+                            <div class="tg-menu" x-show="statusMenu" x-cloak x-transition.origin.top.left>
+                                <p class="tg-menu-title">وضعیت تیکت</p>
+                                @foreach($statuses as $key => $label)
+                                    <button type="button" class="tg-menu-item {{ $selected->status === $key ? "is-current" : "" }}" data-status="{{ $key }}" @click="statusMenu = false; $wire.setStatus($el.dataset.status)">
+                                        <span class="tg-status-dot {{ $statusClass($key) }}"></span>
+                                        <span>{{ $label }}</span>
+                                        @if($selected->status === $key)
+                                            <span class="tg-menu-check"><x-icon name="check" /></span>
+                                        @endif
+                                    </button>
+                                @endforeach
+                                <div class="tg-menu-sep"></div>
+                                <div class="tg-menu-meta">
+                                    <span>ایجاد: {{ $fa(jdate($selected->created_at)->format("Y/m/d")) }}</span>
+                                    @if($selected->account)
+                                        <span>سرویس: <bdi dir="ltr">{{ $selected->account->username }}</bdi></span>
+                                    @endif
+                                    <span>اولویت: {{ $priorities[$selected->priority] ?? $selected->priority }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div class="tg-pinned">
+                        <span class="tg-pinned-icon"><x-icon name="chat" /></span>
+                        <div class="tg-pinned-text">
+                            <span>موضوع تیکت</span>
+                            <b>{{ $selected->subject }}</b>
+                        </div>
+                        <span class="tg-pinned-tag">{{ $selected->category?->name ?? "عمومی" }}</span>
+                    </div>
+
+                    <div class="tg-messages" wire:key="support-messages-{{ $selected->id }}-{{ $totalMessages }}" x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight })" role="log" aria-live="polite" aria-label="پیام‌های تیکت">
+                        @php $lastDay = null; @endphp
+                        @forelse($selectedMessages as $message)
+                            @php
+                                $dayKey = jdate($message->created_at)->format("Y/m/d");
+                                $isStaff = in_array($message->user?->role, ["admin", "manager"], true);
+                                $isMine = $message->user_id === auth()->id();
+                                $msgAv = $avatarFor($message->user_id ?? $selected->user_id);
+                            @endphp
+                            @if($dayKey !== $lastDay)
+                                <div class="tg-day"><span>{{ $dayLabel($message->created_at) }}</span></div>
+                                @php $lastDay = $dayKey; @endphp
+                            @endif
+                            <div class="tg-msg {{ $isStaff ? "is-out" : "is-in" }}" wire:key="support-message-{{ $message->id }}">
+                                @if(! $isStaff)
+                                    <span class="tg-msg-avatar" style="--av1: {{ $msgAv[0] }}; --av2: {{ $msgAv[1] }};">{{ $fa($initial($message->user?->name ?? "کاربر")) }}</span>
+                                @endif
+                                <div class="tg-bubble">
+                                    @if(! $isStaff && $message->user && $message->user_id !== $selected->user_id)
+                                        <span class="tg-bubble-name">{{ $message->user->name }}</span>
+                                    @endif
+                                    <p class="tg-bubble-text" dir="auto">{{ $message->message }}</p>
+                                    <div class="tg-bubble-meta">
+                                        @if($isStaff)
+                                            <span class="tg-bubble-author">{{ $isMine ? "شما" : ($message->user?->name ?? "پشتیبانی") }}</span>
+                                        @endif
+                                        <time>{{ $clock($message->created_at) }}</time>
+                                        @if($isStaff)
+                                            <span class="tg-ticks" title="ارسال شده"><x-icon name="checks" /></span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="tg-day"><span>{{ $dayLabel($selected->created_at) }}</span></div>
+                            <div class="tg-msg is-in">
+                                <span class="tg-msg-avatar" style="--av1: {{ $av[0] }}; --av2: {{ $av[1] }};">{{ $fa($initial($selected->user?->name ?? "کاربر")) }}</span>
+                                <div class="tg-bubble">
+                                    <p class="tg-bubble-text" dir="auto">{{ $selected->initial_message ?: "پیامی برای این تیکت ثبت نشده است." }}</p>
+                                    <div class="tg-bubble-meta"><time>{{ $clock($selected->created_at) }}</time></div>
+                                </div>
+                            </div>
+                        @endforelse
+                    </div>
+
+                    @if($selected->status !== "closed")
+                        <div class="tg-composer-wrap">
+                            @error("reply")
+                                <p class="tg-compose-error">{{ $message }}</p>
+                            @enderror
+                            <form class="tg-composer" wire:submit="sendReply" x-data="{ qr: false }" @click.outside="qr = false">
+                                <div class="tg-composer-box">
+                                    <div class="tg-quick-wrap">
+                                        <button type="button" class="tg-icon-btn tg-quick-btn" @click="qr = !qr" :aria-expanded="qr" aria-haspopup="true" aria-label="پاسخ‌های آماده">
+                                            <x-icon name="bolt" />
+                                        </button>
+                                        <div class="tg-menu tg-quick-menu" x-show="qr" x-cloak x-transition>
+                                            <p class="tg-menu-title">پاسخ‌های آماده</p>
+                                            @foreach(["سلام، در خدمت شما هستیم.", "لطفاً جزئیات بیشتری ارسال کنید.", "درخواست شما در حال بررسی است.", "لطفاً یک بار دیگر بررسی کنید و نتیجه را اعلام کنید."] as $quick)
+                                                <button type="button" class="tg-menu-item" data-reply="{{ $quick }}" @click="qr = false; $wire.useQuickReply($el.dataset.reply)">
+                                                    <x-icon name="chat" />
+                                                    <span>{{ $quick }}</span>
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                    <textarea x-ref="composer" wire:model="reply" rows="1" dir="auto" placeholder="پیام خود را بنویسید..." aria-label="متن پاسخ" @keydown.enter="if (! $event.shiftKey && ! $event.isComposing) { $event.preventDefault(); $wire.sendReply(); }" @tg-reply-sent.window="$nextTick(() => $refs.composer.focus())"></textarea>
+                                </div>
+                                <button type="submit" class="tg-send" aria-label="ارسال پاسخ" wire:loading.attr="disabled" wire:target="sendReply">
+                                    <span wire:loading.remove wire:target="sendReply"><x-icon name="send" /></span>
+                                    <span class="tg-spinner" wire:loading wire:target="sendReply"></span>
+                                </button>
+                            </form>
+                        </div>
+                    @else
+                        <div class="tg-closed-bar">
+                            <span class="tg-closed-icon"><x-icon name="lock" /></span>
+                            <div>
+                                <b>این تیکت بسته شده است</b>
+                                <p>برای ادامه گفتگو، تیکت را دوباره باز کنید.</p>
+                            </div>
+                            <button type="button" class="tg-btn tg-btn-ghost" wire:click="reopenTicket">باز کردن</button>
+                        </div>
+                    @endif
+                @else
+                    <div class="tg-empty">
+                        <span class="tg-empty-icon"><x-icon name="send" /></span>
+                        <h2>یک گفتگو را انتخاب کنید</h2>
+                        <p>از فهرست کنار، تیکت مشتری را باز کنید تا پیام‌ها، وضعیت و سابقه گفتگو را ببینید.</p>
+                        <div class="tg-empty-stats">
+                            <span class="tg-stat"><b>{{ $fa($stats["open"]) }}</b> باز</span>
+                            <span class="tg-stat"><b>{{ $fa($stats["answered"]) }}</b> پاسخ داده‌شده</span>
+                            <span class="tg-stat"><b>{{ $fa($stats["closed"]) }}</b> بسته</span>
+                        </div>
+                    </div>
+                @endif
+            @elseif($tab === "faqs")
+                @if($selectedFaq)
+                    @php $faqEyeIcon = $selectedFaq->is_published ? "eye-off" : "eye"; @endphp
+                    <header class="tg-chat-head">
+                        <button type="button" class="tg-icon-btn tg-back-btn" wire:click="backToList" aria-label="بازگشت به فهرست">
+                            <x-icon name="arrow-right" />
+                        </button>
+                        <span class="tg-doc-avatar"><x-icon name="faq" /></span>
+                        <div class="tg-chat-head-text">
+                            <h2>سؤال متداول</h2>
+                            <p>
+                                <span class="tg-status-dot {{ $selectedFaq->is_published ? "is-answered" : "is-closed" }}"></span>
+                                <span>{{ $selectedFaq->is_published ? "منتشرشده" : "پیش‌نویس" }}</span>
+                                <span class="tg-dot-sep">·</span>
+                                <span>{{ $selectedFaq->category?->name ?? "عمومی" }}</span>
+                            </p>
+                        </div>
+                        <div class="tg-head-actions">
+                            <button type="button" class="tg-icon-btn" wire:click="openFaq" aria-label="سؤال متداول جدید">
+                                <x-icon name="plus" />
+                            </button>
+                            <button type="button" class="tg-icon-btn" wire:click="openFaq({{ $selectedFaq->id }})" aria-label="ویرایش سؤال">
+                                <x-icon name="edit" />
+                            </button>
+                            <button type="button" class="tg-icon-btn" wire:click="toggleFaq({{ $selectedFaq->id }})" aria-label="{{ $selectedFaq->is_published ? "لغو انتشار" : "انتشار" }}">
+                                <x-icon :name="$faqEyeIcon" />
+                            </button>
+                            <button type="button" class="tg-icon-btn is-danger" wire:click="deleteFaq({{ $selectedFaq->id }})" wire:confirm="این سؤال متداول حذف شود؟" aria-label="حذف سؤال">
+                                <x-icon name="trash" />
+                            </button>
+                        </div>
+                    </header>
+                    <div class="tg-doc-body">
+                        <article class="tg-doc-card">
+                            <div class="tg-doc-meta">
+                                <span class="tg-pill {{ $selectedFaq->is_published ? "is-green" : "is-muted" }}">{{ $selectedFaq->is_published ? "منتشرشده" : "پیش‌نویس" }}</span>
+                                <span class="tg-pill">{{ $selectedFaq->category?->name ?? "بدون دسته‌بندی" }}</span>
+                                <span class="tg-pill">FAQ</span>
+                            </div>
+                            <h1 class="tg-doc-question">{{ $selectedFaq->question }}</h1>
+                            <div class="tg-doc-answer">{!! \Illuminate\Support\Str::markdown($selectedFaq->answer, ["html_input" => "strip", "allow_unsafe_links" => false]) !!}</div>
+                            <div class="tg-doc-foot">
+                                <span>آخرین ویرایش: {{ $fa(jdate($selectedFaq->updated_at)->format("Y/m/d H:i")) }}</span>
+                                <span>ایجاد: {{ $fa(jdate($selectedFaq->created_at)->format("Y/m/d")) }}</span>
+                                <span>{{ $fa($selectedFaq->views) }} بازدید</span>
+                            </div>
+                            <div class="tg-doc-actions">
+                                <button type="button" class="tg-btn" wire:click="openFaq({{ $selectedFaq->id }})">
+                                    <x-icon name="edit" />
+                                    <span>ویرایش سؤال</span>
+                                </button>
+                                <button type="button" class="tg-btn tg-btn-ghost" wire:click="toggleFaq({{ $selectedFaq->id }})">
+                                    <x-icon :name="$faqEyeIcon" />
+                                    <span>{{ $selectedFaq->is_published ? "لغو انتشار" : "انتشار" }}</span>
+                                </button>
+                            </div>
+                        </article>
+                    </div>
+                @else
+                    <div class="tg-empty">
+                        <span class="tg-empty-icon"><x-icon name="faq" /></span>
+                        <h2>سؤال متداولی انتخاب نشده است</h2>
+                        <p>یک سؤال را از فهرست باز کنید یا یک سؤال جدید برای کاربران بنویسید.</p>
+                        <button type="button" class="tg-btn" wire:click="openFaq">
+                            <x-icon name="plus" />
+                            <span>سؤال جدید</span>
+                        </button>
+                    </div>
+                @endif
+            @else
+                @if($selectedCategory)
+                    @php $categoryEyeIcon = $selectedCategory->is_active ? "eye-off" : "eye"; @endphp
+                    <header class="tg-chat-head">
+                        <button type="button" class="tg-icon-btn tg-back-btn" wire:click="backToList" aria-label="بازگشت به فهرست">
+                            <x-icon name="arrow-right" />
+                        </button>
+                        @if($selectedCategory->icon)
+                            <span class="tg-doc-avatar" style="font-size: 21px;">{{ $selectedCategory->icon }}</span>
+                        @else
+                            <span class="tg-doc-avatar"><x-icon name="category" /></span>
+                        @endif
+                        <div class="tg-chat-head-text">
+                            <h2>{{ $selectedCategory->name }}</h2>
+                            <p>
+                                <span class="tg-status-dot {{ $selectedCategory->is_active ? "is-answered" : "is-closed" }}"></span>
+                                <span>{{ $selectedCategory->is_active ? "فعال" : "غیرفعال" }}</span>
+                                <span class="tg-dot-sep">·</span>
+                                <span>{{ $audiences[$selectedCategory->audience] ?? "همه مخاطبان" }}</span>
+                            </p>
+                        </div>
+                        <div class="tg-head-actions">
+                            <button type="button" class="tg-icon-btn" wire:click="openCategory" aria-label="دسته‌بندی جدید">
+                                <x-icon name="plus" />
+                            </button>
+                            <button type="button" class="tg-icon-btn" wire:click="openCategory({{ $selectedCategory->id }})" aria-label="ویرایش دسته‌بندی">
+                                <x-icon name="edit" />
+                            </button>
+                            <button type="button" class="tg-icon-btn" wire:click="toggleCategory({{ $selectedCategory->id }})" aria-label="{{ $selectedCategory->is_active ? "غیرفعال کردن" : "فعال کردن" }}">
+                                <x-icon :name="$categoryEyeIcon" />
+                            </button>
+                            <button type="button" class="tg-icon-btn is-danger" wire:click="deleteCategory({{ $selectedCategory->id }})" wire:confirm="این دسته‌بندی حذف شود؟" aria-label="حذف دسته‌بندی">
+                                <x-icon name="trash" />
+                            </button>
+                        </div>
+                    </header>
+                    <div class="tg-doc-body">
+                        <article class="tg-doc-card">
+                            <div class="tg-doc-meta">
+                                <span class="tg-pill {{ $selectedCategory->is_active ? "is-green" : "is-muted" }}">{{ $selectedCategory->is_active ? "فعال" : "غیرفعال" }}</span>
+                                <span class="tg-pill">{{ $audiences[$selectedCategory->audience] ?? "همه مخاطبان" }}</span>
+                                <span class="tg-pill">دسته‌بندی</span>
+                            </div>
+                            <h1 class="tg-doc-question">{{ $selectedCategory->name }}</h1>
+                            <p class="tg-doc-sub">{{ $selectedCategory->description ?: "برای این دسته‌بندی توضیحی ثبت نشده است." }}</p>
+                            <div class="tg-doc-stats">
+                                <div>
+                                    <b>{{ $fa($selectedCategory->faqs_count) }}</b>
+                                    <span>سؤال متداول</span>
+                                </div>
+                                <div>
+                                    <b>{{ $fa($selectedCategory->tickets_count) }}</b>
+                                    <span>تیکت مرتبط</span>
+                                </div>
+                                <div>
+                                    <b>{{ $fa($selectedCategory->sort_order) }}</b>
+                                    <span>ترتیب نمایش</span>
+                                </div>
+                            </div>
+                            <div class="tg-doc-foot">
+                                <span>ایجاد: {{ $fa(jdate($selectedCategory->created_at)->format("Y/m/d")) }}</span>
+                                <span>آخرین ویرایش: {{ $fa(jdate($selectedCategory->updated_at)->format("Y/m/d")) }}</span>
+                            </div>
+                        </article>
+                    </div>
+                @else
+                    <div class="tg-empty">
+                        <span class="tg-empty-icon"><x-icon name="category" /></span>
+                        <h2>دسته‌بندی انتخاب نشده است</h2>
+                        <p>دسته‌بندی‌ها تیکت‌ها و سؤالات متداول را مرتب می‌کنند. یک دسته‌بندی بسازید یا از فهرست انتخاب کنید.</p>
+                        <button type="button" class="tg-btn" wire:click="openCategory">
+                            <x-icon name="plus" />
+                            <span>دسته‌بندی جدید</span>
+                        </button>
+                    </div>
+                @endif
+            @endif
+        </section>
+    </div>
+
+    @if($faqModal)
+        <div class="tg-modal-overlay" role="presentation" wire:click="closeModals">
+            <div class="tg-modal" role="dialog" aria-modal="true" aria-labelledby="faq-modal-title" @click.stop>
+                <div class="tg-modal-head">
+                    <div>
+                        <span class="tg-modal-kicker">مرکز دانش</span>
+                        <h2 id="faq-modal-title">{{ $editingFaqId ? "ویرایش سؤال متداول" : "سؤال متداول جدید" }}</h2>
+                    </div>
+                    <button type="button" class="tg-icon-btn" wire:click="closeModals" aria-label="بستن">
+                        <x-icon name="close" />
+                    </button>
+                </div>
+                <div class="tg-form">
+                    <div class="tg-field">
+                        <label for="support-faq-question">عنوان سؤال</label>
+                        <input id="support-faq-question" type="text" class="tg-input" wire:model="faqQuestion" placeholder="مثلاً: چگونه سرویس خود را تمدید کنم؟" maxlength="500" autofocus>
+                        @error("faqQuestion") <p class="tg-field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="tg-field">
+                        <label for="support-faq-answer">پاسخ کامل</label>
+                        <textarea id="support-faq-answer" class="tg-textarea" rows="8" wire:model="faqAnswer" placeholder="پاسخ دقیق و قابل فهم را بنویسید..."></textarea>
+                        @error("faqAnswer") <p class="tg-field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="tg-field">
+                        <label for="support-faq-category">دسته‌بندی</label>
+                        <select id="support-faq-category" class="tg-select" wire:model="faqCategory">
+                            <option value="">دسته‌بندی عمومی</option>
+                            @foreach($categories as $category)
+                                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                            @endforeach
+                        </select>
+                        @error("faqCategory") <p class="tg-field-error">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+                <div class="tg-modal-foot">
+                    <button type="button" class="tg-btn tg-btn-ghost" wire:click="closeModals">انصراف</button>
+                    <button type="button" class="tg-btn" wire:click="saveFaq" wire:loading.attr="disabled" wire:target="saveFaq">
+                        <span wire:loading.remove wire:target="saveFaq">{{ $editingFaqId ? "ذخیره تغییرات" : "ذخیره سؤال" }}</span>
+                        <span wire:loading wire:target="saveFaq">در حال ذخیره...</span>
                     </button>
                 </div>
             </div>
         </div>
     @endif
 
-    {{-- Category modal --}}
     @if($categoryModal)
-        <div
-            x-show="categoryOpen"
-            x-cloak
-            x-transition.opacity
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-        >
-            <div
-                @click.stop
-                x-transition.scale
-                class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl sm:p-7"
-            >
-                <div class="mb-6 flex items-start justify-between gap-4">
+        <div class="tg-modal-overlay" role="presentation" wire:click="closeModals">
+            <div class="tg-modal" role="dialog" aria-modal="true" aria-labelledby="category-modal-title" @click.stop>
+                <div class="tg-modal-head">
                     <div>
-                        <h2 class="text-xl font-black text-white">
-                            {{ $editingCategoryId ? 'ویرایش دسته‌بندی' : 'دسته‌بندی جدید' }}
-                        </h2>
-                        <p class="mt-2 text-xs text-zinc-500">دسته‌بندی‌ها برای مرتب‌سازی تیکت‌ها و FAQها استفاده می‌شوند.</p>
+                        <span class="tg-modal-kicker">ساختار پشتیبانی</span>
+                        <h2 id="category-modal-title">{{ $editingCategoryId ? "ویرایش دسته‌بندی" : "دسته‌بندی جدید" }}</h2>
                     </div>
-
-                    <button
-                        type="button"
-                        wire:click="$set('categoryModal', false)"
-                        class="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-800 text-zinc-400 transition hover:bg-zinc-700 hover:text-white"
-                    >
-                        ×
+                    <button type="button" class="tg-icon-btn" wire:click="closeModals" aria-label="بستن">
+                        <x-icon name="close" />
                     </button>
                 </div>
-
-                <div class="space-y-4">
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">نام دسته‌بندی</label>
-                        <input wire:model="categoryName" class="{{ $input }}" placeholder="مثلاً: مشکلات اتصال">
-                        @error('categoryName') <p class="mt-2 text-xs text-rose-400">{{ $message }}</p> @enderror
+                <div class="tg-form">
+                    <div class="tg-field">
+                        <label for="support-category-name">نام دسته‌بندی</label>
+                        <input id="support-category-name" type="text" class="tg-input" wire:model="categoryName" placeholder="مثلاً: مشکلات اتصال" maxlength="120" autofocus>
+                        @error("categoryName") <p class="tg-field-error">{{ $message }}</p> @enderror
                     </div>
-
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">آیکون یا Emoji</label>
-                        <input wire:model="categoryIcon" class="{{ $input }}" placeholder="مثلاً: 🌐">
+                    <div class="tg-field">
+                        <label for="support-category-icon">آیکون یا ایموجی</label>
+                        <input id="support-category-icon" type="text" class="tg-input" wire:model="categoryIcon" placeholder="مثلاً 🌐" maxlength="30">
                     </div>
-
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">توضیح</label>
-                        <textarea wire:model="categoryDescription" rows="3" class="{{ $input }}" placeholder="توضیح کوتاه دسته‌بندی..."></textarea>
+                    <div class="tg-field">
+                        <label for="support-category-description">توضیح</label>
+                        <textarea id="support-category-description" class="tg-textarea" rows="3" wire:model="categoryDescription" placeholder="توضیح کوتاه درباره این دسته‌بندی..."></textarea>
                     </div>
-
-                    <div>
-                        <label class="mb-2 block text-xs font-bold text-zinc-400">مخاطب</label>
-                        <select wire:model="categoryAudience" class="{{ $input }}">
+                    <div class="tg-field">
+                        <label for="support-category-audience">مخاطب</label>
+                        <select id="support-category-audience" class="tg-select" wire:model="categoryAudience">
                             <option value="all">همه</option>
                             <option value="customers">مشتریان</option>
                             <option value="agents">نمایندگان</option>
                         </select>
                     </div>
-
-                    <label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4">
-                        <input wire:model="categoryActive" type="checkbox" class="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500">
+                    <label class="tg-check" for="support-category-active">
+                        <input id="support-category-active" type="checkbox" wire:model="categoryActive">
                         <span>
-                            <span class="block text-sm font-bold text-zinc-200">دسته‌بندی فعال باشد</span>
-                            <span class="mt-1 block text-xs text-zinc-600">در فرم ایجاد تیکت و FAQ نمایش داده شود.</span>
+                            <b>دسته‌بندی فعال باشد</b>
+                            <span>در فرم ثبت تیکت و فهرست سؤالات متداول نمایش داده شود.</span>
                         </span>
                     </label>
                 </div>
-
-                <div class="mt-6 flex gap-3">
-                    <button type="button" wire:click="$set('categoryModal', false)" class="flex-1 rounded-2xl bg-zinc-800 py-3 text-sm font-bold text-zinc-300 transition hover:bg-zinc-700">
-                        انصراف
-                    </button>
-
-                    <button type="button" wire:click="saveCategory" wire:loading.attr="disabled" class="flex-1 rounded-2xl bg-brand-500 py-3 text-sm font-bold text-white transition hover:bg-brand-600 disabled:opacity-60">
-                        ذخیره دسته‌بندی
+                <div class="tg-modal-foot">
+                    <button type="button" class="tg-btn tg-btn-ghost" wire:click="closeModals">انصراف</button>
+                    <button type="button" class="tg-btn" wire:click="saveCategory" wire:loading.attr="disabled" wire:target="saveCategory">
+                        <span wire:loading.remove wire:target="saveCategory">{{ $editingCategoryId ? "ذخیره تغییرات" : "ذخیره دسته‌بندی" }}</span>
+                        <span wire:loading wire:target="saveCategory">در حال ذخیره...</span>
                     </button>
                 </div>
             </div>
