@@ -47,7 +47,7 @@ class MobilePanelLoginController extends Controller
         Auth::login($user, true);
         $request->session()->regenerate();
 
-        return redirect()->intended($user->dashboard_url ?: '/customer/dashboard');
+        return redirect($user->dashboard_url ?: '/customer/dashboard');
     }
 
     /**
