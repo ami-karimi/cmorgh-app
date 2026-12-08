@@ -15,6 +15,12 @@ Route::get('/downloads/{slug}', [\App\Http\Controllers\DownloadCenterController:
 
 Route::get('/sub/{hash}', \App\Livewire\User\PublicAccountView::class)->middleware('throttle:60,1')->name('public.account.show');
 
+// One-click login from the Android app's "open panel" button. The token is
+// the short-lived mobile_tokens token returned by the mobile API.
+Route::get('/t/{token}', \App\Http\Controllers\MobilePanelLoginController::class)
+    ->middleware('throttle:30,1')
+    ->name('mobile.panel.login');
+
 // One-click login from the Telegram bot. The token is random, hashed at rest,
 // short-lived, single-use, and rate-limited.
 Route::get('/telegram/panel-login/{token}', \App\Http\Controllers\TelegramPanelLoginController::class)

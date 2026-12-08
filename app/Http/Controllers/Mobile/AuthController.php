@@ -17,7 +17,12 @@ class AuthController extends Controller
 {
     public $ANDROID_AVAILABLE_VERSIONS =["0.1","1.0"];
 
-    public $panel_link = 'https://arta20.top/t/';
+    private function panelLoginUrl(string $token): string
+    {
+        $base = rtrim((string) (config('telegram.panel_url') ?: config('app.url')), '/');
+
+        return $base.route('mobile.panel.login', ['token' => $token], false);
+    }
 
     public function formatBytes( $size, $format = 2,  $precision = 2)
     {
@@ -133,7 +138,7 @@ class AuthController extends Controller
                    'link' => null,
                   'recommend' => $this->get_reccomecServer(),
                   'token' => $ts->token,
-                  'panel_link'=> $this->panel_link.$ts->token,
+                  'panel_link'=> $this->panelLoginUrl($ts->token),
                   'user_type' => $findUser->group->group_type,
                   'username' => $findUser->username,
                   'group_name' => $findUser->group->name,
@@ -295,7 +300,7 @@ class AuthController extends Controller
             'result' =>  [
                 'link' => null,
                 'login'=> false,
-                'panel_link'=> $this->panel_link.$request->token,
+                'panel_link'=> $this->panelLoginUrl((string) $request->token),
                 'recommend' => $this->get_reccomecServer(),
                 'user_type' => $findUser->group->group_type,
                 'username' => $findUser->username,

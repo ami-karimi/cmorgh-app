@@ -343,9 +343,9 @@
                                 <span class="tg-status-dot {{ $statusClass($selected->status) }}"></span>
                                 <span>{{ $statuses[$selected->status] ?? $selected->status_label }}</span>
                                 <span class="tg-dot-sep">·</span>
-                                <span>{{ $selected->category?->name ?? "عمومی" }}</span>
-                                <span class="tg-dot-sep">·</span>
-                                <span dir="ltr">#{{ $selected->number }}</span>
+                                <span class="tg-head-category">{{ $selected->category?->name ?? "عمومی" }}</span>
+                                <span class="tg-dot-sep tg-head-category-sep">·</span>
+                                <span class="tg-head-number" dir="ltr">#{{ $selected->number }}</span>
                             </p>
                         </div>
                         <div class="tg-head-actions" x-data="{ statusMenu: false }" @click.outside="statusMenu = false">
@@ -365,11 +365,13 @@
                                 @endforeach
                                 <div class="tg-menu-sep"></div>
                                 <div class="tg-menu-meta">
+                                    <span>شماره: <bdi dir="ltr">#{{ $selected->number }}</bdi></span>
+                                    <span>دسته: {{ $selected->category?->name ?? "عمومی" }}</span>
                                     <span>ایجاد: {{ $fa(jdate($selected->created_at)->format("Y/m/d")) }}</span>
                                     @if($selected->account)
                                         <span>سرویس: <bdi dir="ltr">{{ $selected->account->username }}</bdi></span>
                                     @endif
-                                    <span>اولویت: {{ $priorities[$selected->priority] ?? $selected->priority }}</span>
+                                    <span>اولویت: {{ $priorities[$selected->priority] ?? $selected->priority ?? "عادی" }}</span>
                                 </div>
                             </div>
                         </div>
@@ -497,7 +499,7 @@
                                 <span>{{ $selectedFaq->category?->name ?? "عمومی" }}</span>
                             </p>
                         </div>
-                        <div class="tg-head-actions">
+                        <div class="tg-head-actions tg-head-actions-desktop">
                             <button type="button" class="tg-icon-btn" wire:click="openFaq" aria-label="سؤال متداول جدید">
                                 <x-icon name="plus" />
                             </button>
@@ -510,6 +512,31 @@
                             <button type="button" class="tg-icon-btn is-danger" wire:click="deleteFaq({{ $selectedFaq->id }})" wire:confirm="این سؤال متداول حذف شود؟" aria-label="حذف سؤال">
                                 <x-icon name="trash" />
                             </button>
+                        </div>
+                        <div class="tg-head-actions tg-head-actions-mobile" x-data="{ docMenu: false }" @click.outside="docMenu = false">
+                            <button type="button" class="tg-icon-btn" @click="docMenu = !docMenu" :aria-expanded="docMenu" aria-haspopup="true" aria-label="مدیریت سؤال">
+                                <x-icon name="more" />
+                            </button>
+                            <div class="tg-menu" x-show="docMenu" x-cloak x-transition.origin.top.left>
+                                <p class="tg-menu-title">مدیریت سؤال</p>
+                                <button type="button" class="tg-menu-item" wire:click="openFaq" @click="docMenu = false">
+                                    <x-icon name="plus" />
+                                    <span>سؤال جدید</span>
+                                </button>
+                                <button type="button" class="tg-menu-item" wire:click="openFaq({{ $selectedFaq->id }})" @click="docMenu = false">
+                                    <x-icon name="edit" />
+                                    <span>ویرایش سؤال</span>
+                                </button>
+                                <button type="button" class="tg-menu-item" wire:click="toggleFaq({{ $selectedFaq->id }})" @click="docMenu = false">
+                                    <x-icon :name="$faqEyeIcon" />
+                                    <span>{{ $selectedFaq->is_published ? "لغو انتشار" : "انتشار" }}</span>
+                                </button>
+                                <div class="tg-menu-sep"></div>
+                                <button type="button" class="tg-menu-item is-danger" wire:click="deleteFaq({{ $selectedFaq->id }})" wire:confirm="این سؤال متداول حذف شود؟" @click="docMenu = false">
+                                    <x-icon name="trash" />
+                                    <span>حذف سؤال</span>
+                                </button>
+                            </div>
                         </div>
                     </header>
                     <div class="tg-doc-body">
@@ -570,7 +597,7 @@
                                 <span>{{ $audiences[$selectedCategory->audience] ?? "همه مخاطبان" }}</span>
                             </p>
                         </div>
-                        <div class="tg-head-actions">
+                        <div class="tg-head-actions tg-head-actions-desktop">
                             <button type="button" class="tg-icon-btn" wire:click="openCategory" aria-label="دسته‌بندی جدید">
                                 <x-icon name="plus" />
                             </button>
@@ -583,6 +610,31 @@
                             <button type="button" class="tg-icon-btn is-danger" wire:click="deleteCategory({{ $selectedCategory->id }})" wire:confirm="این دسته‌بندی حذف شود؟" aria-label="حذف دسته‌بندی">
                                 <x-icon name="trash" />
                             </button>
+                        </div>
+                        <div class="tg-head-actions tg-head-actions-mobile" x-data="{ docMenu: false }" @click.outside="docMenu = false">
+                            <button type="button" class="tg-icon-btn" @click="docMenu = !docMenu" :aria-expanded="docMenu" aria-haspopup="true" aria-label="مدیریت دسته‌بندی">
+                                <x-icon name="more" />
+                            </button>
+                            <div class="tg-menu" x-show="docMenu" x-cloak x-transition.origin.top.left>
+                                <p class="tg-menu-title">مدیریت دسته‌بندی</p>
+                                <button type="button" class="tg-menu-item" wire:click="openCategory" @click="docMenu = false">
+                                    <x-icon name="plus" />
+                                    <span>دسته‌بندی جدید</span>
+                                </button>
+                                <button type="button" class="tg-menu-item" wire:click="openCategory({{ $selectedCategory->id }})" @click="docMenu = false">
+                                    <x-icon name="edit" />
+                                    <span>ویرایش دسته‌بندی</span>
+                                </button>
+                                <button type="button" class="tg-menu-item" wire:click="toggleCategory({{ $selectedCategory->id }})" @click="docMenu = false">
+                                    <x-icon :name="$categoryEyeIcon" />
+                                    <span>{{ $selectedCategory->is_active ? "غیرفعال کردن" : "فعال کردن" }}</span>
+                                </button>
+                                <div class="tg-menu-sep"></div>
+                                <button type="button" class="tg-menu-item is-danger" wire:click="deleteCategory({{ $selectedCategory->id }})" wire:confirm="این دسته‌بندی حذف شود؟" @click="docMenu = false">
+                                    <x-icon name="trash" />
+                                    <span>حذف دسته‌بندی</span>
+                                </button>
+                            </div>
                         </div>
                     </header>
                     <div class="tg-doc-body">

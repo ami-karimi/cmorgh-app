@@ -26,6 +26,7 @@
 
 .tg-shell {
     display: flex;
+    height: calc(100vh - 11.5rem);
     height: calc(100dvh - 11.5rem);
     min-height: 540px;
     overflow: hidden;
@@ -80,6 +81,7 @@
 .tg-brand-text p { margin: 0; font-size: 10.5px; line-height: 1.6; color: var(--tg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .tg-sidebar-actions, .tg-head-actions { position: relative; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.tg-head-actions-mobile { display: none; }
 
 .tg-icon-btn {
     display: inline-flex;
@@ -139,6 +141,8 @@
 
 .tg-menu-item:hover { background: #ffffff0a; }
 .tg-menu-item.is-current { color: var(--tg-accent); background: #5eb5f714; }
+.tg-menu-item.is-danger { color: #ffc7d0; }
+.tg-menu-item.is-danger:hover { background: #fb718514; }
 .tg-menu-item svg { width: 17px; height: 17px; flex-shrink: 0; }
 .tg-menu-item .tg-menu-check { margin-inline-start: auto; color: var(--tg-accent); }
 .tg-menu-sep { height: 1px; margin: 6px 7px; background: var(--tg-border-soft); }
@@ -168,7 +172,7 @@
     border-radius: 9px;
     color: var(--tg-muted);
     background: transparent;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     transition: color .15s ease, background-color .15s ease, border-color .15s ease;
 }
@@ -195,7 +199,7 @@
 
 .tg-search:focus-within { border-color: #3b82f680; background: #121d2b; }
 .tg-search > svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--tg-dim); }
-.tg-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--tg-text); font-size: 12.5px; line-height: 1.8; }
+.tg-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--tg-text); font-size: 13px; line-height: 1.8; }
 .tg-search input::placeholder { color: var(--tg-dim); }
 .tg-search input::-webkit-search-cancel-button { display: none; }
 .tg-search-clear { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #ffffff12; color: var(--tg-muted); font-size: 14px; line-height: 1; }
@@ -261,12 +265,12 @@
 
 .tg-chat-row-main { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 2px; }
 .tg-chat-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.tg-chat-name { overflow: hidden; color: var(--tg-text); font-size: 13px; font-weight: 700; line-height: 1.7; white-space: nowrap; text-overflow: ellipsis; }
+.tg-chat-name { overflow: hidden; color: var(--tg-text); font-size: 13.5px; font-weight: 700; line-height: 1.7; white-space: nowrap; text-overflow: ellipsis; }
 .tg-chat-row-top time, .tg-chat-row-top .tg-chat-time { flex-shrink: 0; color: var(--tg-dim); font-size: 9.5px; line-height: 1.7; }
 .tg-chat-row.is-active .tg-chat-row-top .tg-chat-time { color: #cfe4f7; }
 .tg-chat-row.is-active .tg-doc-avatar { color: #eaf6ff; border-color: #ffffff2e; background: #ffffff17; }
 .tg-chat-row-bottom { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tg-chat-preview { flex: 1; overflow: hidden; color: var(--tg-muted); font-size: 11.5px; line-height: 1.8; white-space: nowrap; text-overflow: ellipsis; }
+.tg-chat-preview { flex: 1; overflow: hidden; color: var(--tg-muted); font-size: 12px; line-height: 1.8; white-space: nowrap; text-overflow: ellipsis; }
 .tg-chat-user { color: #c3d3e2; font-weight: 600; }
 .tg-chat-row.is-active .tg-chat-user { color: #eef7ff; }
 
@@ -299,7 +303,7 @@
 /* Conversation pane */
 .tg-main { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background-color: #0b1420; background-image: radial-gradient(circle at 78% 0%, #5eb5f70f, transparent 42%), var(--tg-pattern); background-size: auto, 280px 280px; }
 
-.tg-chat-head { display: flex; align-items: center; gap: 10px; flex-shrink: 0; min-height: 64px; padding: 8px 14px; border-bottom: 1px solid var(--tg-border); background: #111c2eee; backdrop-filter: blur(14px); }
+.tg-chat-head { position: relative; z-index: 5; display: flex; align-items: center; gap: 10px; flex-shrink: 0; min-height: 64px; padding: 8px 14px; border-bottom: 1px solid var(--tg-border); background: #111c2eee; backdrop-filter: blur(14px); }
 .tg-back-btn { display: none; }
 .tg-chat-head-text { flex: 1; min-width: 0; }
 .tg-chat-head-text h2 { margin: 0; overflow: hidden; color: #fff; font-size: 14px; font-weight: 800; line-height: 1.6; white-space: nowrap; text-overflow: ellipsis; }
@@ -340,7 +344,7 @@
 .tg-msg.is-in .tg-bubble::after { right: -5px; background: var(--tg-in); clip-path: polygon(0 0, 0 100%, 100% 100%); }
 .tg-msg.is-out .tg-bubble::after { left: -5px; background: var(--tg-out); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .tg-bubble-name { display: block; margin-bottom: 1px; color: var(--tg-accent); font-size: 10.5px; font-weight: 800; line-height: 1.7; }
-.tg-bubble-text { margin: 0; color: #edf3f9; font-size: 12.5px; line-height: 1.95; white-space: pre-line; overflow-wrap: anywhere; }
+.tg-bubble-text { margin: 0; color: #edf3f9; font-size: 13px; line-height: 1.95; white-space: pre-line; overflow-wrap: anywhere; }
 .tg-bubble-meta { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 1px; color: #a9bdd2; font-size: 9px; line-height: 1.6; }
 .tg-msg.is-in .tg-bubble-meta { color: #93a6b9; }
 .tg-bubble-author { margin-inline-end: auto; max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -356,7 +360,7 @@
 .tg-composer { display: flex; align-items: flex-end; gap: 9px; }
 .tg-composer-box { display: flex; align-items: flex-end; flex: 1; gap: 4px; min-width: 0; min-height: 44px; padding: 5px 6px 5px 10px; border: 1px solid var(--tg-border); border-radius: 20px; background: var(--tg-panel-2); transition: border-color .15s ease; }
 .tg-composer-box:focus-within { border-color: #3b82f680; }
-.tg-composer textarea { flex: 1; min-height: 32px; max-height: 132px; padding: 5px 0; border: 0; outline: 0; background: transparent; color: var(--tg-text); font-size: 12.5px; line-height: 1.85; resize: none; field-sizing: content; }
+.tg-composer textarea { flex: 1; min-height: 32px; max-height: 132px; padding: 5px 0; border: 0; outline: 0; background: transparent; color: var(--tg-text); font-size: 13px; line-height: 1.85; resize: none; field-sizing: content; }
 .tg-composer textarea::placeholder { color: var(--tg-dim); }
 .tg-quick-wrap { position: relative; flex-shrink: 0; }
 .tg-quick-btn { width: 32px; height: 32px; color: var(--tg-dim); }
@@ -468,7 +472,7 @@
 .tg-toast button:hover { color: #fff; background: #ffffff0d; }
 
 @media (min-width: 1024px) {
-    .tg-shell { height: calc(100dvh - 12rem); }
+    .tg-shell { height: calc(100vh - 12rem); height: calc(100dvh - 12rem); }
 }
 
 @media (min-width: 1280px) {
@@ -476,11 +480,13 @@
 }
 
 @media (max-width: 1023px) {
-    .tg-shell { height: calc(100dvh - 10.5rem); min-height: 440px; border-radius: 14px; }
+    .tg-shell { height: calc(100vh - 10.5rem); height: calc(100dvh - 10.5rem); min-height: 440px; border-radius: 14px; }
     .tg-sidebar { flex: 1 1 auto; width: 100%; border-inline-end: 0; }
     .tg-main { width: 100%; }
     .tg-mobile-hidden { display: none !important; }
     .tg-back-btn { display: inline-flex; margin-inline-start: -6px; }
+    .tg-head-actions-desktop { display: none; }
+    .tg-head-actions-mobile { display: flex; }
     .tg-icon-btn { width: 44px; height: 44px; }
     .tg-folder { min-height: 40px; }
     .tg-select-wrap select { padding: 5px 2px; font-size: 11px; }
@@ -490,7 +496,7 @@
     .tg-bubble { max-width: 88%; }
     .tg-pinned { padding: 7px 10px; }
     .tg-pinned-tag { display: none; }
-    .tg-bubble-text { font-size: 12.5px; }
+    .tg-bubble-text { font-size: 13px; }
     .tg-composer-wrap { padding-inline: 9px; }
     .tg-doc-body { padding: 14px 11px 28px; }
     .tg-doc-card { padding: 16px; border-radius: 14px; }
@@ -501,6 +507,7 @@
 }
 
 @media (max-width: 420px) {
+    .tg-head-category, .tg-head-category-sep { display: none; }
     .tg-chat-row { gap: 8px; padding-inline: 8px; }
     .tg-menu { min-width: 200px; }
     .tg-chat-row-top time { font-size: 9px; }
