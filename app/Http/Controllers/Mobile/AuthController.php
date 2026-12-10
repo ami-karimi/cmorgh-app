@@ -63,6 +63,68 @@ class AuthController extends Controller
         return $result ." ". $suffixes;
     }
 
+    /**
+     * Complete read-only snapshot for a disabled account.
+     *
+     * The mobile client must still render the owner's username, plan, usage and expiry and show a
+     * single "disabled" status; returning only {login:false,message:...} made the dashboard empty.
+     */
+    private function disabledAccountPayload(Accounts $account, string $token, Request $request, string $message): array
+    {
+        $expire_date = $account->expire_date;
+        $hasExpiry = $expire_date !== null;
+        $noExpire = (string) ($account->group?->expire_type ?? '') === 'no_expire';
+        $left_bandwidth = '∞';
+        $total_bandwidth = '∞';
+        $usage = '---';
+        $down_and_up = '0M/0M';
+        $end_bandwidth = false;
+
+        if (($account->group?->group_type) === 'volume') {
+            $left_bandwidth = $this->formatBytes(max(0, $account->max_usage - $account->usage));
+            $usage = $this->formatBytes($account->usage);
+            $end_bandwidth = $account->usage >= $account->max_usage;
+            $total_bandwidth = $this->formatBytes($account->max_usage);
+            $down_and_up = $this->formatBytes($account->download_usage) . '/' . $this->formatBytes($account->upload_usage);
+        }
+
+        $left_date = $hasExpiry ? Carbon::now()->diffInDays($expire_date, false) : null;
+        $expired = $hasExpiry && $left_date <= 0;
+        $onlineCount = Radacct::where('username', $account->username)->whereNull('acctstoptime')->count();
+
+        $notif_count = Blog::where('show_for', 'mobile')->where('published', 1);
+        if ($request->notif_date) {
+            $notif_count->where('created_at', '>', Carbon::parse($request->notif_date));
+        }
+
+        return [
+            'link' => null,
+            'login' => false,
+            'token' => $token,
+            'panel_link' => $this->panelLoginUrl($token),
+            'recommend' => $this->get_reccomecServer(),
+            'user_type' => $account->group?->group_type,
+            ...$this->protocolPayload($account),
+            'username' => $account->username,
+            'group_name' => $account->group?->name,
+            'multi_login' => $account->multi_login,
+            'online_count' => $onlineCount,
+            'expire_date' => $hasExpiry ? Carbon::parse($expire_date)->format('Y-m-d H:i') : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال'),
+            'j_expire_date' => $hasExpiry ? Jalalian::forge($expire_date)->__toString() : ($noExpire ? 'بدون انقضا' : 'بعد اولین اتصال'),
+            'left_day' => $hasExpiry ? $left_date : ($noExpire ? 'بدون انقضا' : '--- '),
+            'left_bandwidth' => $left_bandwidth,
+            'total_bandwidth' => $total_bandwidth,
+            'down_and_up' => $down_and_up,
+            'usage' => $usage,
+            'expired' => $expired,
+            'end_bandwidth' => $end_bandwidth,
+            'user_can_connect' => false,
+            'is_enabled' => false,
+            'message' => $message,
+            'count_notification' => $notif_count->count(),
+        ];
+    }
+
     public function sign_in(Request $request){
 
         if(!$request->version){
@@ -95,9 +157,19 @@ class AuthController extends Controller
         }
         if($findUser){
             if(!$findUser->is_enabled){
-                return response()->json(['status' => false, 'result' => [
-                    'message' => 'اکانت شما غیرفعال شده است لطفا جهت رفع مشکل با مدیریت تماس بگیرید',
-                ]],403);
+                // The owner proved the credentials, so show the account snapshot with an
+                // explicit disabled flag instead of an empty screen. No connection is possible.
+                $disabledToken = (new Tokens())->CreateToken($findUser->id);
+
+                return response()->json([
+                    'status' => true,
+                    'result' => $this->disabledAccountPayload(
+                        $findUser,
+                        $disabledToken->token,
+                        $request,
+                        'اکانت شما غیرفعال شده است؛ برای رفع مشکل با پشتیبانی تماس بگیرید.'
+                    ),
+                ], 200);
             }
 
             $token = new Tokens();
@@ -263,10 +335,12 @@ class AuthController extends Controller
             ]],200);
         }
         if(!$findUser->is_enabled){
-            return response()->json(['status' => true, 'result' =>[
-                'login'=> false,
-                'message' => 'اکانت شما غیرفعال شده است لطفا جهت رفع مشکل با مدیریت تماس بگیرید',
-            ]]);
+            return response()->json(['status' => true, 'result' => $this->disabledAccountPayload(
+                $findUser,
+                (string) $request->token,
+                $request,
+                'اکانت شما غیرفعال شده است؛ برای رفع مشکل با پشتیبانی تماس بگیرید.'
+            )]);
         }
         $expire_date = $findUser->expire_date;
         $hasExpiry = $expire_date !== null;
@@ -337,6 +411,8 @@ class AuthController extends Controller
                 'expired' => $expired,
                 'end_bandwidth' => $end_bandwidth,
                 'user_can_connect' => $user_can_connect,
+                'is_enabled' => true,
+                'message' => null,
                 'count_notification' => $count_not_read,
             ]
         ]);
