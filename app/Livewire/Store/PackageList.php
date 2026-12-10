@@ -2,125 +2,94 @@
 
 namespace App\Livewire\Store;
 
-use Livewire\Component;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use App\Models\Group;
 use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Livewire\Component;
 
 class PackageList extends Component
 {
-    public $selectedProtocol = 'wireguard'; // تب پیش‌فرض روی وایرگارد
-    public $sellerId = null; // آیدی نماینده (در صورت وجود)
+    public $sellerId = null;
 
-    // متغیرهای مودال ساخت اکانت (برای سیسکو/OpenVPN)
-    public $showModal = false;
-    public $selectedPackageId = null;
-    public $customUsername = '';
-    public $customPassword = '';
+    public string $activeCategory = 'all';
 
-    protected $rules = [
-        'customUsername' => 'required|alpha_dash|min:4|max:20|unique:accounts,username',
-        'customPassword' => 'required|min:6|max:20',
-    ];
-
-    public function mount()
+    public function mount(): void
     {
-        // اگر سیستم همکاری در فروش دارید، می‌توانید آیدی نماینده را از سشن یا آدرس (URL) بگیرید
-        // $this->sellerId = request()->query('ref') ?? session('seller_id');
+        $categories = $this->availableCategories();
+        $this->activeCategory = $categories->first()['key'] ?? 'all';
     }
 
-    // تغییر تب‌ها
-    public function setProtocol($protocol)
+    public function setCategory(string $category): void
     {
-        $this->selectedProtocol =$protocol;
+        $this->activeCategory = $category;
     }
 
-    // کلیک روی دکمه خرید
-    public function openBuyModal($packageId)
+    /** @return Collection<int, array{key:string,label:string,icon:string,count:int}> */
+    public function availableCategories(): Collection
     {
-        $this->reset(['customUsername', 'customPassword']);$this->resetValidation();
+        $plans = $this->plans();
 
-        if (!Auth::check()) {
-            return redirect()->route('login');
-        }
-
-        $this->selectedPackageId =$packageId;
-
-        // اگر کاربر تب سیسکو/OpenVPN را انتخاب کرده بود، مودالِ دریافت یوزرنیم باز شود
-        if ($this->selectedProtocol === 'l2tp_openvpn') {$this->showModal = true;
-        } else {
-            // اگر وایرگارد بود نیازی به یوزرنیم نیست، مستقیم برود برای پرداخت
-            $this->proceedToPayment($packageId);
-        }
+        return collect(Storefront::categoryLabels())
+            ->map(fn ($label, $key) => [
+                'key' => $key,
+                'label' => $label,
+                'icon' => Storefront::categoryIcons()[$key] ?? 'shield',
+                'count' => $plans->where('catalog_category', $key)->count(),
+            ])
+            ->filter(fn ($category) => $category['count'] > 0
+                && Storefront::isCategoryEnabled($category['key']))
+            ->values();
     }
 
-    // انتقال مستقیم به درگاه پرداخت (برای وایرگارد)
-    public function proceedToPayment($packageId)
-    {
-        session()->put('pending_vpn_account', [
-            'package_id' => $packageId,
-            'username' => null,
-            'password' => null
-        ]);
-
-        // return redirect()->route('payment.start');
-        session()->flash('success', "پکیج وایرگارد آماده انتقال به درگاه است.");
-    }
-
-    public function confirmAndPay()
-    {
-        $this->validate();
-
-        session()->put('pending_vpn_account', [
-            'package_id' => $this->selectedPackageId,
-            'username' => $this->customUsername,
-            'password' => $this->customPassword
-        ]);
-
-        // return redirect()->route('payment.start');
-        session()->flash('success', "اکانت {$this->customUsername} آماده انتقال به درگاه است.");
-        $this->showModal = false;
-    }
-
-    public function render()
+    /** @return Collection<int, Group> */
+    private function plans(): Collection
     {
         if (! Schema::hasTable('groups')) {
-            return view('livewire.store.package-list', ['packages' => collect()]);
+            return collect();
         }
 
-        // ------------------ منطق فیلتر و قیمت گذاری شما ------------------
         $query = Group::where('is_enabled', 1);
 
         if ($this->sellerId) {
-            $hiddenGroups = DB::table('agent_hidden_groups')->where('agent_id',$this->sellerId)->pluck('group_id')->toArray();
-            if (!empty($hiddenGroups)) {
-                $query->whereNotIn('id',$hiddenGroups);
+            $hidden = DB::table('agent_hidden_groups')->where('agent_id', $this->sellerId)->pluck('group_id')->all();
+            if ($hidden !== []) {
+                $query->whereNotIn('id', $hidden);
             }
         }
 
         $seller = $this->sellerId ? User::find($this->sellerId) : null;
 
-        $allPlans = $query->get()->map(function($group) use ($seller) {$group->final_sell_price = $group->getSellingPriceFor($seller);
-            return $group;
-        });
+        return $query->orderBy('sort_order')->orderBy('id')->get()
+            ->filter(fn (Group $group) => Storefront::isCategoryEnabled(Storefront::planCategory($group)))
+            ->map(function (Group $group) use ($seller) {
+                $group->final_sell_price = $group->getSellingPriceFor($seller);
+                $group->catalog_category = Storefront::planCategory($group);
+                $group->catalog_category_label = Storefront::categoryLabels()[$group->catalog_category] ?? 'سرویس';
+                $group->catalog_category_icon = Storefront::categoryIcons()[$group->catalog_category] ?? 'shield';
 
-        // ------------------ منطق تشخیص پروتکل بر اساس اسم ------------------
-        if ($this->selectedProtocol === 'wireguard') {$packages = $allPlans->filter(function($p) {
-            $name = strtolower($p->name);
-            return str_contains($name, 'wireguard') || str_contains($name, 'وایرگارد') || str_contains($name, 'wg');
-            });
-        } elseif ($this->selectedProtocol === 'l2tp_openvpn') {$packages = $allPlans->filter(function($p) {
-            $name = strtolower($p->name);
-            return !str_contains($name, 'wireguard') && !str_contains($name, 'وایرگارد') && !str_contains($name, 'wg');
-        });
-        } else {
-            $packages =$allPlans;
+                return $group;
+            })
+            ->values();
+    }
+
+    public function render()
+    {
+        $plans = $this->plans();
+        $categories = $this->availableCategories();
+
+        if ($this->activeCategory !== 'all' && ! $categories->contains('key', $this->activeCategory)) {
+            $this->activeCategory = 'all';
         }
 
+        $packages = $this->activeCategory === 'all'
+            ? $plans
+            : $plans->where('catalog_category', $this->activeCategory);
+
         return view('livewire.store.package-list', [
-            'packages' => $packages
+            'packages' => $packages->values(),
+            'categories' => $categories,
         ]);
     }
 }

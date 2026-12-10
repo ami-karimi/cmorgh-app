@@ -183,7 +183,8 @@
                             'session_history' => $isRadiusService ? 'تاریخچه نشست‌ها' : null,
                             'login_logs'      => $isRadiusService ? 'لاگ‌های ورود' : null,
                             'activities'      => 'رخدادها و تغییرات',
-                            'wg_configs'      => $account->service_group === 'wireguard' ? 'لیست کانفیگ‌ها (Peers)' : null
+                            'wg_configs'      => $account->service_group === 'wireguard' ? 'لیست کانفیگ‌ها (Peers)' : null,
+                            'v2ray'           => $account->service_group === 'v2ray' ? 'سرویس V2Ray' : null
                         ] as $tabKey => $tabLabel)
                             @if($tabLabel)
                                 <button wire:click="$set('activeTab', '{{ $tabKey }}')" wire:loading.attr="disabled" class="cursor-pointer px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap {{ $activeTab === $tabKey ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50' }}">
@@ -341,6 +342,79 @@
                                 @endforelse
                                 </tbody>
                             </table>
+                        </div>
+                    @endif
+
+                    @if($account->service_group === 'v2ray' && $activeTab === 'v2ray')
+                        <div class="p-6 animate-fade-in" wire:key="tab-v2ray">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                                <div>
+                                    <h2 class="text-sm font-bold text-white">سرویس V2Ray (3x-ui)</h2>
+                                    <p class="text-[11px] text-zinc-400 mt-1">نگاشت این اکانت به کلاینت پنل و لینک اشتراک مشتری</p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button wire:click="syncV2ray" wire:loading.attr="disabled" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-500 text-white font-bold text-[11px] rounded-xl transition">همگام‌سازی از پنل</button>
+                                    <button wire:click="loadV2rayLinks" class="px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-[11px] rounded-xl border border-zinc-700 transition">دریافت لینک‌های اتصال</button>
+                                </div>
+                            </div>
+
+                            @if(!$account->expire_date)
+                                <div class="mb-4 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-[11px] leading-6 text-amber-300 font-bold">
+                                    طبق سیاست این پلن، اعتبار سرویس از «اولین اتصال» کاربر شروع می‌شود؛ بنابراین تا آن لحظه بدون تاریخ انقضا است.
+                                    برای شروع از زمان خرید، گزینه «شروع اعتبار از اولین اتصال» را در گروه سرویس غیرفعال کنید.
+                                </div>
+                            @endif
+
+                            @if(!($v2rayClient ?? null))
+                                <div class="p-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-bold">
+                                    این اکانت هنوز روی پنل 3x-ui ساخته نشده است. با «همگام‌سازی از پنل» یا تمدید سرویس، ساخت را دوباره اجرا کنید.
+                                </div>
+                            @else
+                                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                    <div class="bg-zinc-950 border border-zinc-800/80 rounded-[1.5rem] p-5">
+                                        <h3 class="text-xs font-bold text-zinc-300 mb-4">مشخصات فنی</h3>
+                                        <dl class="space-y-2.5 text-[11px]">
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">سرور</dt><dd class="text-zinc-200 font-bold">{{ $v2rayClient->server?->name ?? '—' }}</dd></div>
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">Inbound</dt><dd class="text-zinc-200" dir="ltr">{{ $v2rayClient->inbound?->remark ?? '—' }}</dd></div>
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">پروتکل</dt><dd class="text-zinc-200 uppercase" dir="ltr">{{ $v2rayClient->protocol }}</dd></div>
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">شناسه کلاینت (email)</dt><dd class="text-zinc-300 font-mono text-[10px]" dir="ltr">{{ $v2rayClient->email }}</dd></div>
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">وضعیت همگام‌سازی</dt><dd class="font-bold {{ $v2rayClient->sync_state === 'active' ? 'text-emerald-400' : 'text-rose-400' }}">{{ $v2rayClient->sync_state }}</dd></div>
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">آخرین همگام‌سازی</dt><dd class="text-zinc-300">{{ $v2rayClient->last_synced_at?->diffForHumans() ?? '—' }}</dd></div>
+                                            <div class="flex justify-between gap-3"><dt class="text-zinc-500">آخرین اتصال</dt><dd class="text-zinc-300">{{ $v2rayClient->last_online_at?->diffForHumans() ?? 'ثبت نشده' }}</dd></div>
+                                        </dl>
+                                        @if($v2rayClient->sync_error)
+                                            <p class="text-[10px] text-rose-400 mt-3">{{ $v2rayClient->sync_error }}</p>
+                                        @endif
+                                        <div class="flex gap-2 mt-4 pt-4 border-t border-zinc-800/60">
+                                            <button wire:click="resetV2rayUsage" wire:confirm="مصرف این سرویس صفر شود؟" class="flex-1 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-bold rounded-xl border border-zinc-700 transition">ریست مصرف</button>
+                                            <button wire:click="rotateV2rayLink" wire:confirm="لینک اشتراک جدید ساخته شود؟ لینک قبلی دیگر کار نمی‌کند." class="flex-1 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-bold rounded-xl border border-zinc-700 transition">چرخش لینک اشتراک</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="bg-zinc-950 border border-zinc-800/80 rounded-[1.5rem] p-5">
+                                        <h3 class="text-xs font-bold text-zinc-300 mb-4">لینک اشتراک مشتری</h3>
+                                        @if($v2raySubscriptionUrl)
+                                            <x-v2ray.copy-link :url="$v2raySubscriptionUrl" label="لینک اشتراک (بدون نمایش اطلاعات پنل)" />
+                                            <div class="mt-4 flex justify-center">
+                                                <x-v2ray.qr :text="$v2raySubscriptionUrl" :size="176" title="اسکن برای افزودن به v2rayNG / Hiddify" />
+                                            </div>
+                                        @else
+                                            <p class="text-[11px] text-rose-400">لینک اشتراک فعالی برای این سرویس وجود ندارد.</p>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                @if(!empty($v2rayLinks))
+                                    <div class="mt-4 bg-zinc-950 border border-zinc-800/80 rounded-[1.5rem] p-5">
+                                        <h3 class="text-xs font-bold text-zinc-300 mb-3">لینک‌های اتصال مستقیم</h3>
+                                        <div class="space-y-2">
+                                            @foreach($v2rayLinks as $link)
+                                                <textarea readonly rows="2" dir="ltr" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl text-zinc-300 text-[10px] font-mono p-2.5">{{ $link }}</textarea>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @endif
+                            @endif
                         </div>
                     @endif
 

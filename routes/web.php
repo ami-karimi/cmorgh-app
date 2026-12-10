@@ -15,6 +15,17 @@ Route::get('/downloads/{slug}', [\App\Http\Controllers\DownloadCenterController:
 
 Route::get('/sub/{hash}', \App\Livewire\User\PublicAccountView::class)->middleware('throttle:60,1')->name('public.account.show');
 
+// V2Ray subscription content. Opaque token, public by design (client apps poll
+// it without cookies), rate limited, and proxied through the panel server-side.
+Route::get('/v2ray/sub/{token}', [\App\Modules\V2ray\Http\Controllers\SubscriptionController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('v2ray.subscription');
+
+// Human readable status page for the same opaque token (no login required).
+Route::get('/v2ray/status/{token}', \App\Livewire\User\V2raySubscriptionStatus::class)
+    ->middleware('throttle:30,1')
+    ->name('v2ray.status');
+
 // One-click login from the Android app's "open panel" button. The token is
 // the short-lived mobile_tokens token returned by the mobile API.
 Route::get('/t/{token}', \App\Http\Controllers\MobilePanelLoginController::class)
@@ -114,6 +125,7 @@ Route::middleware(['auth', 'is_reseller'])->prefix('reseller')->name('reseller.'
     Route::get('/settings',\App\Livewire\Agent\AgentSettingsManager::class)->name('settings');
     Route::get('/financial',\App\Livewire\Agent\FinancialManager::class)->name('financial');
     Route::get('/account/accounts', \App\Livewire\Agent\AccountManager::class)->name('accounts.index');
+    Route::get('/v2ray', \App\Livewire\Agent\V2ray\ServiceList::class)->name('v2ray.index');
     Route::get('/profile', \App\Livewire\Agent\ProfileSettings::class)->name('profile.show');
     Route::get('/store-order', \App\Livewire\Agent\AgentOrdersManager::class)->name('store.orders');
     Route::get('/sub-agents', \App\Livewire\Agent\SubAgentManager::class)->name('sub-agents');
@@ -149,6 +161,18 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
     Route::get('/dns-infrastructure', \App\Livewire\Admin\DnsInfrastructure::class)->name('dns.infrastructure');
     Route::get('/charge/list',\App\Livewire\Admin\ChargeManager::class)->name('charge.list');
     Route::get('/nas/list',\App\Livewire\Admin\ServerManager::class)->name('nas.list');
+
+    // V2Ray (3x-ui) module — servers live in the dedicated xui_servers table.
+    Route::prefix('v2ray')->name('v2ray.')->group(function () {
+        Route::get('/', \App\Livewire\Admin\V2ray\Dashboard::class)->name('dashboard');
+        Route::get('/bulk', \App\Livewire\Admin\V2ray\BulkManager::class)->name('bulk');
+        Route::get('/servers', \App\Livewire\Admin\V2ray\ServerManager::class)->name('servers');
+        Route::get('/servers/{server}', \App\Livewire\Admin\V2ray\InboundManager::class)->name('inbounds');
+        Route::get('/accounts', \App\Livewire\Admin\V2ray\AccountManager::class)->name('accounts');
+        Route::get('/plans', \App\Livewire\Admin\V2ray\PlanManager::class)->name('plans');
+        Route::get('/subscriptions', \App\Livewire\Admin\V2ray\SubscriptionManager::class)->name('subscriptions');
+        Route::get('/reports', \App\Livewire\Admin\V2ray\ReportCenter::class)->name('reports');
+    });
     Route::get('/groups/list',\App\Livewire\Admin\GroupManager::class)->name('groups.list');
     Route::get('/accounts/list',\App\Livewire\Admin\AccountManager::class)->name('accounts.list');
     Route::get('/accounts/activity',\App\Livewire\Admin\ActivityLogManager::class)->name('accounts.logs');

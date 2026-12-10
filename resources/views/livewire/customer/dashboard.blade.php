@@ -336,6 +336,10 @@
                         $onlineCount = $accountData['online_count'];
                         $isOnline = $accountData['is_online'];
                         $health = $accountData['health'];
+                        $isV2 = $accountData['is_v2ray'] ?? false;
+                        $v2SubUrl = $accountData['v2ray_subscription_url'] ?? null;
+                        $v2Server = $accountData['v2ray_server_name'] ?? null;
+                        $v2StatusUrl = $accountData['v2ray_status_url'] ?? null;
                     @endphp
 
                     {{-- Service Card --}}
@@ -511,6 +515,37 @@
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
                                         <span>QR</span>
                                     </a>
+                                @elseif($isV2 && $v2SubUrl)
+                                    <div x-data="{ copied: false, qr: false }" class="flex-1 min-w-[60px]">
+                                        <div class="flex gap-1.5">
+                                            <button type="button" @click="navigator.clipboard.writeText('{{ $v2SubUrl }}'); copied = true; setTimeout(() => copied = false, 1500)" class="flex-1 py-2 bg-brand-50 dark:bg-brand-500/10 hover:bg-brand-100 dark:hover:bg-brand-500/20 text-brand-700 dark:text-brand-400 font-bold text-[10px] rounded-xl transition flex items-center justify-center gap-1">
+                                                <span x-show="!copied">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                                </span>
+                                                <span x-show="copied" x-cloak class="text-emerald-500">✓</span>
+                                                <span x-text="copied ? 'کپی شد' : 'لینک اشتراک'"></span>
+                                            </button>
+                                            <button type="button" @click="qr = true" class="flex-1 py-2 bg-zinc-50 dark:bg-zinc-800/40 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/50 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold text-[10px] rounded-xl transition flex items-center justify-center gap-1">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                                <span>QR</span>
+                                            </button>
+                                        </div>
+                                        <div x-show="qr" x-cloak @click.self="qr = false" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+                                            <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 max-w-xs w-full text-center" dir="rtl">
+                                                <p class="text-xs font-bold text-white mb-3">اسکن QR اشتراک</p>
+                                                <x-v2ray.qr :text="$v2SubUrl" :size="200" class="mx-auto" />
+                                                <p class="text-[9px] text-zinc-500 mt-3 break-all" dir="ltr">{{ $v2SubUrl }}</p>
+                                                <button type="button" @click="qr = false" class="mt-4 w-full py-2 text-xs font-bold bg-zinc-800 text-zinc-300 rounded-xl">بستن</button>
+                                            </div>
+                                        </div>
+                                        <a href="{{ $v2StatusUrl }}" target="_blank" rel="noopener" class="mt-1.5 w-full py-2 bg-zinc-50 dark:bg-zinc-800/40 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/50 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold text-[10px] rounded-xl transition flex items-center justify-center gap-1">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                                            وضعیت اشتراک
+                                        </a>
+                                        @if($v2Server)
+                                            <p class="text-[9px] text-zinc-500 mt-1 text-center">سرور: {{ $v2Server }}</p>
+                                        @endif
+                                    </div>
                                 @elseif(!$isWG && $acc->subscription_url)
                                     <button x-data="{ copied: false }" @click="navigator.clipboard.writeText('{{ $acc->subscription_url }}'); copied = true; setTimeout(() => copied = false, 1500)" class="flex-1 min-w-[60px] py-2 bg-zinc-50 dark:bg-zinc-800/40 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/50 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold text-[10px] rounded-xl transition flex items-center justify-center gap-1">
                                         <span x-show="!copied">

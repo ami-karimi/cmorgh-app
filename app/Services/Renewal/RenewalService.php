@@ -683,6 +683,20 @@ class RenewalService
             ];
         }
 
+        if ($protocol === 'v2ray') {
+            $mapping = \App\Modules\V2ray\Models\XuiClient::where('account_id', $account->id)->first();
+            $subscription = \App\Modules\V2ray\Models\XuiSubscription::where('account_id', $account->id)->first();
+
+            return [
+                'protocol' => 'v2ray',
+                'protocol_label' => 'V2Ray',
+                'username' => $account->username,
+                'server' => $mapping?->server?->name,
+                'subscription_url' => ($subscription && $subscription->enabled) ? $subscription->url() : null,
+                'client_email' => $mapping?->email,
+            ];
+        }
+
         $hosts = Nas::where('is_enabled', 1)
             ->where(function ($query) {
                 $query->where('server_type', 'like', '%l2tp%')

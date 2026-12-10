@@ -105,7 +105,14 @@ class VpnManagerService
 
     private static function toggleV2Ray(Accounts $account, bool $status): bool
     {
-        // کدهای اتصال به پنل سنایی / X-UI برای enable/disable کردن client
+        $result = app(\App\Modules\V2ray\Services\Provisioner::class)->setEnabled($account, $status);
+
+        if (! $result->ok) {
+            Log::error("تغییر وضعیت کلاینت V2Ray اکانت {$account->username} ناموفق بود: " . $result->message);
+
+            return false;
+        }
+
         return true;
     }
 
@@ -344,12 +351,20 @@ class VpnManagerService
      */
     private static function rechargeV2Ray(Accounts $account, Group $group)
     {
-        // در این بخش باید متدهای ارتباط با V2Ray را پیاده کنید. مثلاً:
-        // ۱. دریافت کانکشن V2Ray
-        // ۲. ارسال درخواست POST به /xui/API/inbounds/updateClient
-        // ۳. ست کردن up:0 و down:0
-        // ۴. تبدیل گیگابایت به بایت برای totalGB
-        // ۵. تبدیل تاریخ انقضا به timestamp (میلی‌ثانیه) برای expiryTime
+        $provisioner = app(\App\Modules\V2ray\Services\Provisioner::class);
+
+        $result = $provisioner->applyPlan($account, $group);
+        if (! $result->ok) {
+            throw new \RuntimeException('همگام‌سازی تمدید با پنل 3x-ui ناموفق بود: ' . $result->message);
+        }
+
+        // ریست مصرف پس از شارژ، مطابق رفتار سایر پروتکل‌ها.
+        $reset = $provisioner->resetUsage($account);
+        if (! $reset->ok) {
+            Log::warning("ریست مصرف V2Ray برای {$account->username} ناموفق بود: " . $reset->message);
+        }
+
+        $account->forceFill(['usage' => 0, 'upload_usage' => 0, 'download_usage' => 0])->save();
     }
 
 
@@ -437,6 +452,23 @@ class VpnManagerService
             if (!empty($serverErrors)) {
                 $errorMsg = implode(' | ', $serverErrors);
                 Log::error("حذف اکانت {$account->username} از سرور با خطا مواجه شد: " . $errorMsg);
+                return ['status' => false, 'message' => "خطا در حذف از سرور: {$errorMsg}"];
+            }
+        } elseif ($account->service_group === 'v2ray') {
+            try {
+                $result = app(\App\Modules\V2ray\Services\Provisioner::class)->delete($account);
+
+                if (! $result->ok) {
+                    $serverErrors[] = 'حذف کلاینت از پنل 3x-ui ناموفق بود: ' . $result->message;
+                }
+            } catch (\Throwable $e) {
+                $serverErrors[] = 'خطا در حذف کلاینت 3x-ui: ' . $e->getMessage();
+            }
+
+            if (! empty($serverErrors)) {
+                $errorMsg = implode(' | ', $serverErrors);
+                Log::error("حذف اکانت {$account->username} از پنل 3x-ui با خطا مواجه شد: " . $errorMsg);
+
                 return ['status' => false, 'message' => "خطا در حذف از سرور: {$errorMsg}"];
             }
         } else {

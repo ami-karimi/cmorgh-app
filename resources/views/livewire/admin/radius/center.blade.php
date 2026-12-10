@@ -164,10 +164,11 @@
         @script
         <script>
             const series = @json($authSeries ?? []);
-            if (window.radiusAuthChart) { window.radiusAuthChart.destroy(); }
             const canvas = document.getElementById('radiusAuthChart');
             if (canvas && window.Chart) {
-                window.radiusAuthChart = new Chart(canvas.getContext('2d'), {
+                const previousRadiusChart = Chart.getChart(canvas);
+                if (previousRadiusChart) previousRadiusChart.destroy();
+                new Chart(canvas.getContext('2d'), {
                     type: 'line',
                     data: {
                         labels: series.map(row => row.bucket.slice(11) + ':00'),

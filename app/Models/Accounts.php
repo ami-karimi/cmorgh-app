@@ -37,6 +37,18 @@ class Accounts extends Model
         return $this->hasOne(WireGuardUsers::class, 'user_id', 'id');
     }
 
+    /** Technical mapping to the 3x-ui client (V2Ray module). */
+    public function v2rayClient()
+    {
+        return $this->hasOne(\App\Modules\V2ray\Models\XuiClient::class, 'account_id');
+    }
+
+    /** Customer facing subscription link of a V2Ray service. */
+    public function v2raySubscription()
+    {
+        return $this->hasOne(\App\Modules\V2ray\Models\XuiSubscription::class, 'account_id');
+    }
+
 
     public function formatBytes($bytes, $precision = 2)
     {

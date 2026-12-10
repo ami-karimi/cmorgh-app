@@ -14,6 +14,7 @@
         @case('plus')<path d="M12 5v14M5 12h14"/>@break
         @case('alert')<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>@break
         @case('server')<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/>@break
+        @case('database')<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>@break
         @case('globe')<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3Z"/>@break
         @case('lock')<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>@break
         @case('key')<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 0 3 3m-6 0 3 3"/>@break
@@ -26,6 +27,9 @@
         @case('sliders')<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>@break
         @case('wifi')<path d="M2.5 8.5a15 15 0 0 1 19 0M5.5 12a11 11 0 0 1 13 0M8.5 15.5a7 7 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>@break
         @case('zap')<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>@break
+        @case('phone')<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>@break
+        @case('monitor')<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>@break
+        @case('laptop')<rect x="5" y="4" width="14" height="10" rx="1.5"/><path d="M3 18h18"/>@break
         @case('refresh')<path d="M20 11a8 8 0 0 0-14.6-4.6M4 5v4h4M4 13a8 8 0 0 0 14.6 4.6M20 19v-4h-4"/>@break
         @case('external')<path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>@break
         @case('qr')<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 17v4h-4M17 20h.01"/>@break

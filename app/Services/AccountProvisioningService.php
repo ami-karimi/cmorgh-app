@@ -157,6 +157,13 @@ class AccountProvisioningService
                 $this->provisionWireguard($account, $configData['wg_server_id'] ?? null, $speedLimit);
             }
 
+            // V2Ray: create the client on the selected 3x-ui panel and store the
+            // technical mapping. A failure here throws, so the surrounding
+            // transaction rolls the account and the wallet entries back.
+            if ($configData['service_group'] === 'v2ray') {
+                app(\App\Modules\V2ray\Services\Provisioner::class)->provision($account, $find_group);
+            }
+
             ActivityLogger::log($account->id, "اکانت VPN و دسترسی ورود به پنل برای {$account->username} با موفقیت صادر شد.");
 
             return $account;

@@ -372,6 +372,8 @@ class AccountDetail extends Component
             'activities'          => $activities,
             'wgConfigs'           => collect(),
             'allWgServers'        => collect(),
+            'v2raySubscriptionUrl' => null,
+            'v2rayServerName'     => null,
         ];
 
         // ۵. لیست زیرنمایندگان مجاز
@@ -382,6 +384,13 @@ class AccountDetail extends Component
         $data['creators'] = User::whereIn('id', $allowedCreators)->get();
 
         // ۷. واکشی اطلاعات سرویس بر اساس نوع پروتکل
+        if ($this->account->service_group === 'v2ray') {
+            $subscription = $this->account->v2raySubscription;
+            $data['v2raySubscriptionUrl'] = ($subscription && $subscription->enabled) ? $subscription->url() : null;
+            $data['v2rayStatusUrl'] = ($subscription && $subscription->enabled) ? $subscription->statusUrl() : null;
+            $data['v2rayServerName'] = $this->account->v2rayClient?->server?->name;
+        }
+
         if ($this->account->service_group === 'wireguard') {
             $data['wgConfigs'] = WireGuardUsers::where('user_id', $this->account->id)->get();
             $data['allWgServers'] = Nas::where('is_enabled', 1)->supportsProtocol('wireguard')->get();

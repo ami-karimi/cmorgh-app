@@ -16,6 +16,11 @@ class PublicAccountView extends Component
     public $isOnline = false;
     public $wgConfigs = [];
 
+    /** V2Ray subscription link shown on the public service page. */
+    public $v2raySubscriptionUrl = null;
+
+    public $v2rayStatusUrl = null;
+
     // 🟢 متغیرهای جدید برندینگ نماینده
     public $brandName = 'سامانه VPN';
     public $brandLogo = null;
@@ -53,6 +58,13 @@ class PublicAccountView extends Component
         // اگر وایرگارد است، کانفیگ‌های آن را لود کن
         if ($this->account->service_group === 'wireguard') {
             $this->wgConfigs = WireGuardUsers::where('user_id',$this->account->id)->get();
+        }
+
+        // V2Ray: لینک اشتراک اختصاصی (توکن آرتا، بدون هیچ شناسه داخلی)
+        if ($this->account->service_group === 'v2ray') {
+            $subscription = $this->account->v2raySubscription;
+            $this->v2raySubscriptionUrl = ($subscription && $subscription->enabled) ? $subscription->url() : null;
+            $this->v2rayStatusUrl = ($subscription && $subscription->enabled) ? $subscription->statusUrl() : null;
         }
     }
 

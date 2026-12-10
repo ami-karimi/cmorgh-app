@@ -31,4 +31,8 @@ Route::prefix('mobile')->middleware('throttle:30,1')->group(function () {
         ->middleware('throttle:10,1')
         ->name('wireguard_config');
 
+    Route::post('/v2ray-subscription', \App\Http\Controllers\Mobile\V2raySubscriptionController::class)
+        ->middleware('throttle:10,1')
+        ->name('v2ray_subscription');
+
 });

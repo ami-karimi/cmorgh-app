@@ -36,6 +36,28 @@ Schedule::command('bank:sync-payment')
 
 
 
+Schedule::command('vpn:xui-sync')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->appendOutputTo(storage_path('logs/v2ray_sync.log'));
+
+Schedule::command('vpn:xui-poll')
+    ->everyTwoMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('vpn:xui-alerts')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('vpn:xui-cleanup')
+    ->dailyAt('04:00')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->appendOutputTo(storage_path('logs/v2ray_cleanup.log'));
+
 Schedule::command('vpn:sync-radius-usage')
     ->everyMinute()
     ->withoutOverlapping()

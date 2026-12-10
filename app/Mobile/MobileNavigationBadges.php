@@ -3,11 +3,13 @@
 namespace App\Mobile;
 
 use App\Models\Accounts;
+use App\Models\Backup;
 use App\Models\StoreOrder;
 use App\Models\SupportTicket;
 use App\Models\TopupRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -28,7 +30,7 @@ final class MobileNavigationBadges
             return [];
         }
 
-        $key = 'mobile-nav-badges:v1:' . $user->id . ':' . $user->role;
+        $key = 'mobile-nav-badges:v2:' . $user->id . ':' . $user->role;
 
         try {
             return Cache::remember($key, self::TTL_SECONDS, fn () => self::compute($user));
@@ -56,12 +58,18 @@ final class MobileNavigationBadges
         $tickets = self::count(fn () => SupportTicket::whereIn('status', ['new', 'in_progress'])->count());
         $orders = self::count(fn () => self::pendingOrdersQuery()->count());
         $topups = self::count(fn () => TopupRequest::whereIn('status', ['pending', 'paid'])->count());
+        $backups = self::count(fn () => Schema::hasTable('backups') ? Backup::where('status', 'failed')->count() : 0);
+        $v2ray = self::count(fn () => Schema::hasTable('xui_alerts')
+            ? DB::table('xui_alerts')->whereNull('resolved_at')->count()
+            : 0);
 
         return [
             'tickets' => $tickets,
             'orders' => $orders,
             'topups' => $topups,
-            'attention' => $orders + $topups,
+            'backups' => $backups,
+            'v2ray' => $v2ray,
+            'attention' => $orders + $topups + $v2ray,
         ];
     }
 

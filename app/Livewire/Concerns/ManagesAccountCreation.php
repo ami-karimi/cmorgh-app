@@ -78,7 +78,7 @@ trait ManagesAccountCreation
             ],
         ];
 
-        if ($this->panel === 'admin' && (bool) setting('CREATE_V2_ACCOUNT', 1) && $this->v2rayPlansExist()) {
+        if ((bool) setting('CREATE_V2_ACCOUNT', 1) && $this->v2rayPlansExist()) {
             $protocols['v2ray'] = [
                 'key' => 'v2ray',
                 'name' => 'V2Ray',
@@ -99,9 +99,20 @@ trait ManagesAccountCreation
             return false;
         }
 
+        // The explicit service group is authoritative; name matching stays as a
+        // legacy fallback for rows created before the column existed.
         return Group::where('is_enabled', 1)
             ->where(function ($query) {
-                $query->where('name', 'like', '%v2ray%')->orWhere('name', 'like', '%V2ray%');
+                $query->where('service_group', 'v2ray')
+                    ->orWhere(function ($legacy) {
+                        $legacy->where(function ($q) {
+                            $q->whereNull('service_group')->orWhere('service_group', '');
+                        })->where(function ($q) {
+                            $q->where('name', 'like', '%v2ray%')
+                                ->orWhere('name', 'like', '%V2ray%')
+                                ->orWhere('name', 'like', '%xray%');
+                        });
+                    });
             })
             ->exists();
     }
@@ -809,6 +820,14 @@ trait ManagesAccountCreation
         }
 
         $server = $wgUser ? Nas::find($wgUser->server_id) : null;
+
+        // V2Ray services get their connection data from the 3x-ui mapping.
+        $v2rayClient = null;
+        $v2raySubscription = null;
+        if ($protocol === 'v2ray' && $account && $account->id) {
+            $v2rayClient = $account->v2rayClient()->with('server')->first();
+            $v2raySubscription = $account->v2raySubscription;
+        }
         $configText = $rich ? $wgUser?->getConfigContent() : null;
         $endpoint = null;
 
@@ -826,9 +845,12 @@ trait ManagesAccountCreation
             'service_group' => (string) $protocol,
             'protocol_name' => $this->protocolMeta($protocol)['name'],
             'group_name' => $group?->name,
-            'server_name' => $server?->name,
+            'server_name' => $server?->name ?? $v2rayClient?->server?->name,
             'server_location' => $server?->server_location,
-            'server_host' => $endpoint ?: ($server?->ipaddress),
+            'server_host' => $endpoint ?: ($server?->ipaddress ?? $v2rayClient?->server?->base_url),
+            'is_v2ray' => $protocol === 'v2ray',
+            'v2ray_protocol' => $v2rayClient?->protocol,
+            'subscription_url' => ($v2raySubscription && $v2raySubscription->enabled) ? $v2raySubscription->url() : null,
             'config_profile' => $profile,
             'config_url' => $profile ? route('download.wg.config', ['profile' => $profile]) : null,
             'config_text' => $configText,

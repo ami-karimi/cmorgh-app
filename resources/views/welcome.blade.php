@@ -64,7 +64,7 @@
 <section id="pricing" class="home-pricing py-16 sm:py-24 scroll-mt-24">
     <div class="ui-container">
         <div class="text-center mb-10" data-reveal><span class="home-section-label">شروع کنید</span><h2 class="ui-section-title mt-2">اشتراک مناسب شما</h2><p class="ui-muted mt-3">پلن موردنظرتان را انتخاب کنید و سریع به دنیای بدون مرز وصل شوید.</p></div>
-        <div data-reveal data-reveal-delay="100">@livewire('store.package-list')</div>
+        <div data-reveal data-reveal-delay="100">@livewire('store.package-list', ['sellerId' => $sellerId])</div>
     </div>
 </section>
 

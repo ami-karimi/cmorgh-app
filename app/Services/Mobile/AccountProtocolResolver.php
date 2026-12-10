@@ -15,6 +15,7 @@ class AccountProtocolResolver
 {
     public const TYPE_L2TP_CISCO = 'L2TP_CISCO';
     public const TYPE_WIREGUARD = 'WIREGUARD';
+    public const TYPE_V2RAY = 'V2RAY';
     public const TYPE_OTHER = 'OTHER';
 
     public function typeFor(Accounts $account): string
@@ -34,6 +35,10 @@ class AccountProtocolResolver
             return self::TYPE_L2TP_CISCO;
         }
 
+        if (str_contains($haystack, 'v2ray') || str_contains($haystack, 'xray')) {
+            return self::TYPE_V2RAY;
+        }
+
         // Only when the account carries no protocol at all, fall back to the peer it owns.
         if ($account->wireguardUser()->exists()) {
             return self::TYPE_WIREGUARD;
@@ -48,6 +53,7 @@ class AccountProtocolResolver
         return match ($this->typeFor($account)) {
             self::TYPE_WIREGUARD => ['WIREGUARD'],
             self::TYPE_L2TP_CISCO => ['SSTP', 'L2TP'],
+            self::TYPE_V2RAY => [strtoupper((string) ($account->v2rayClient?->protocol ?: 'VLESS'))],
             default => ['SSTP'],
         };
     }

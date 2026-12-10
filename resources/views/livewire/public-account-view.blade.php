@@ -95,6 +95,28 @@
             </div>
         </div>
 
+        @if($account->service_group === 'v2ray')
+            <div class="bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 rounded-[2.5rem] p-6 shadow-2xl space-y-4">
+                <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                    <svg class="w-5 h-5 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    اتصال V2Ray
+                </h2>
+
+                @if($v2raySubscriptionUrl)
+                    <x-v2ray.copy-link :url="$v2raySubscriptionUrl" label="لینک اشتراک خود را در v2rayNG یا Hiddify وارد کنید" />
+                    <div class="flex justify-center pt-2">
+                        <x-v2ray.qr :text="$v2raySubscriptionUrl" :size="200" title="اسکن با اپلیکیشن V2Ray" />
+                    </div>
+                    <a href="{{ $v2rayStatusUrl }}" class="block text-center py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition">مشاهده وضعیت و حجم باقی‌مانده</a>
+                    <p class="text-[10px] text-zinc-500 leading-5">
+                        این لینک مخصوص سرویس شماست. با تمدید یا تغییر حجم، همان لینک به‌روز می‌شود و نیازی به ساخت مجدد نیست.
+                    </p>
+                @else
+                    <p class="text-xs text-rose-400 font-bold">لینک اشتراک برای این سرویس فعال نیست. با پشتیبانی تماس بگیرید.</p>
+                @endif
+            </div>
+        @endif
+
         @if($account->service_group === 'wireguard')
             <div class="bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 rounded-[2.5rem] p-6 shadow-2xl space-y-4">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2">

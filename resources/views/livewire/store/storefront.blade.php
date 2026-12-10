@@ -1,493 +1,555 @@
-<div class="relative min-h-screen pb-24 w-full flex flex-col items-center selection:bg-brand-500/30 selection:text-white" dir="rtl">
+<div class="store-page" dir="rtl" x-data="{ openFaq: null }">
+    <div class="store-container">
 
-    <!-- Ambient Premium Background -->
-    <div class="absolute inset-0 pointer-events-none overflow-hidden z-0">
-        <div class="absolute inset-0 bg-[linear-gradient(to_right,#ffffff03_1px,transparent_1px),linear-gradient(to_bottom,#ffffff03_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"></div>
-        <div class="absolute top-0 right-1/4 w-[600px] h-[600px] bg-brand-600/10 rounded-full blur-[120px] mix-blend-screen animate-pulse" style="animation-duration: 10s;"></div>
-    </div>
-
-    <div class="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 animate-fade-in">
-
-        <!-- 1. Hero Section -->
-        <div class="text-center pt-16 pb-10 flex flex-col items-center">
-            <!-- Brand Logo -->
-            <div class="relative group cursor-default">
-                <div class="absolute inset-0 bg-brand-500/20 blur-xl rounded-full group-hover:bg-brand-500/30 transition-all duration-500"></div>
-                @if(!empty($storeData['logo']))
-                    <img src="{{ $storeData['logo'] }}" alt="{{ $storeData['brand_name'] }}" class="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-2xl object-cover shadow-2xl shadow-black/50 border border-white/10 mb-6">
-                @else
-                    <div class="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-2xl bg-gradient-to-br from-brand-500/10 to-brand-500/5 border border-brand-500/20 flex items-center justify-center text-brand-500 font-black text-4xl shadow-2xl shadow-black/50 mb-6">
-                        {{ mb_substr($storeData['brand_name'], 0, 1) }}
-                    </div>
-                @endif
-            </div>
-
-            <!-- Brand Name & Desc -->
-            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-400 text-[10px] font-bold uppercase tracking-widest w-max mb-4 shadow-[0_0_15px_rgba(59,130,246,0.1)]">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                شبکه‌ای برای Gaming بهتر
-            </div>
-            <h1 class="text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-l from-white via-zinc-200 to-zinc-400 tracking-tight mb-4">
-                {{ $storeData['brand_name'] }}
-            </h1>
-            <p class="text-zinc-400 text-sm sm:text-base max-w-lg mx-auto leading-relaxed font-medium">
-                {{ $storeData['description'] }}
-            </p>
-        </div>
-
-        <!-- 2. Mini Features Card -->
-        @if(!session()->has('success_order'))
-            <div class="flex flex-wrap justify-center gap-3 sm:gap-6 mb-14">
-                <div class="bg-zinc-900/40 border border-white/5 rounded-2xl px-5 py-2.5 flex items-center gap-2.5 backdrop-blur-md shadow-lg shadow-black/20 hover:bg-zinc-900/60 transition-colors">
-                    <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                    <span class="text-xs font-bold text-zinc-300">پینگ بهینه</span>
-                </div>
-                <div class="bg-zinc-900/40 border border-white/5 rounded-2xl px-5 py-2.5 flex items-center gap-2.5 backdrop-blur-md shadow-lg shadow-black/20 hover:bg-zinc-900/60 transition-colors">
-                    <svg class="w-4 h-4 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-                    <span class="text-xs font-bold text-zinc-300">اتصال پایدار</span>
-                </div>
-                <div class="bg-zinc-900/40 border border-white/5 rounded-2xl px-5 py-2.5 flex items-center gap-2.5 backdrop-blur-md shadow-lg shadow-black/20 hover:bg-zinc-900/60 transition-colors">
-                    <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path></svg>
-                    <span class="text-xs font-bold text-zinc-300">سرورهای اختصاصی</span>
-                </div>
-            </div>
-        @endif
-
-    <!-- 3. Premium Stepper -->
-        @if(!session()->has('success_order'))
-            <div class="max-w-2xl mx-auto mb-14" dir="rtl">
-                <div class="flex items-center justify-between relative px-2">
-                    <!-- Lines -->
-                    <div class="absolute right-0 top-5 -translate-y-1/2 w-full h-[2px] bg-zinc-800/80 rounded-full z-0"></div>
-                    <div class="absolute right-0 top-5 -translate-y-1/2 h-[2px] bg-gradient-to-l from-brand-500 to-brand-400 rounded-full z-0 transition-all duration-700 ease-in-out shadow-[0_0_10px_rgba(59,130,246,0.5)]" style="width: {{ ($step - 1) * 50 }}%"></div>
-
-                    <!-- Step 1 -->
-                    <div class="relative z-10 flex flex-col items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm transition-all duration-500 {{ $step >= 1 ? 'bg-brand-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.4)] scale-110' : 'bg-zinc-900 border border-zinc-700 text-zinc-500' }}">
-                            @if($step > 1)
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                            @else
-                                01
-                            @endif
-                        </div>
-                        <span class="text-[11px] font-bold transition-colors duration-300 {{ $step >= 1 ? 'text-white' : 'text-zinc-600' }}">انتخاب سرویس</span>
-                    </div>
-
-                    <!-- Step 2 -->
-                    <div class="relative z-10 flex flex-col items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm transition-all duration-500 {{ $step >= 2 ? ($step > 2 ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.4)]' : 'bg-brand-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.4)] scale-110') : 'bg-zinc-900 border border-zinc-700 text-zinc-500' }}">
-                            @if($step > 2)
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                            @else
-                                02
-                            @endif
-                        </div>
-                        <span class="text-[11px] font-bold transition-colors duration-300 {{ $step >= 2 ? 'text-white' : 'text-zinc-600' }}">تایید مشخصات</span>
-                    </div>
-
-                    <!-- Step 3 -->
-                    <div class="relative z-10 flex flex-col items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm transition-all duration-500 {{ $step >= 3 ? 'bg-brand-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.4)] scale-110' : 'bg-zinc-900 border border-zinc-700 text-zinc-500' }}">
-                            03
-                        </div>
-                        <span class="text-[11px] font-bold transition-colors duration-300 {{ $step >= 3 ? 'text-white' : 'text-zinc-600' }}">پرداخت نهایی</span>
-                    </div>
-                </div>
-            </div>
-        @endif
-
-    <!-- ================= SUCCESS STATE ================= -->
+        {{-- ================= SUCCESS ================= --}}
         @if (session()->has('success_order'))
-            <div class="max-w-lg mx-auto bg-zinc-900/60 backdrop-blur-2xl border border-emerald-500/20 rounded-[1.25rem] p-8 text-center shadow-[0_20px_60px_-15px_rgba(16,185,129,0.15)] animate-fade-in relative overflow-hidden">
-
-                <!-- Success Glow -->
-                <div class="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-emerald-500/10 blur-[60px] rounded-full pointer-events-none"></div>
-
-                <div class="relative z-10">
-                    <div class="w-20 h-20 mx-auto bg-gradient-to-br from-emerald-500/20 to-emerald-500/5 border border-emerald-500/30 text-emerald-400 rounded-2xl flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(16,185,129,0.2)]">
-                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            <div class="max-w-lg mx-auto my-10">
+                <div class="store-panel text-center relative overflow-hidden">
+                    <div class="mx-auto w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center justify-center">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7"/></svg>
                     </div>
-                    <h3 class="text-2xl font-black text-white mb-2 tracking-tight">خرید موفق بود</h3>
-                    <p class="text-sm text-zinc-400 mb-8 font-medium leading-relaxed">{{ session('success_order') }}</p>
+                    <h1 class="mt-5 text-xl font-black text-white">خرید با موفقیت ثبت شد</h1>
+                    <p class="mt-2 text-xs text-zinc-400 leading-7">{{ session('success_order') }}</p>
 
-                    <!-- Secure Credential Card -->
                     @if(session()->has('new_account'))
-                        <div class="bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-6 mb-8 text-right space-y-4 shadow-inner relative overflow-hidden group">
-                            <div class="absolute inset-y-0 right-0 w-1 bg-gradient-to-b from-amber-500 to-brand-500"></div>
-
-                            <div class="flex items-center gap-2 mb-4">
-                                <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                                <p class="text-[11px] text-amber-500 font-bold">اطلاعات ورود به حساب (یادداشت کنید)</p>
+                        <div class="mt-6 rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-4 text-right space-y-3">
+                            <p class="text-[10px] font-bold text-amber-400">اطلاعات ورود به پنل (فقط یک‌بار نمایش داده می‌شود)</p>
+                            <div class="flex items-center justify-between gap-3 text-xs">
+                                <span class="text-zinc-400">نام کاربری</span>
+                                <span class="font-mono text-zinc-100" dir="ltr">{{ session('username') }}</span>
                             </div>
-
-                            <div class="flex justify-between items-center border-b border-white/[0.05] pb-3">
-                                <span class="text-xs font-bold text-zinc-500">نام کاربری (موبایل):</span>
-                                <span class="font-mono text-zinc-200 font-bold tracking-wider" dir="ltr">{{ session('username') }}</span>
-                            </div>
-
-                            <div class="flex justify-between items-center pt-2" x-data="{ copied: false }">
-                                <span class="text-xs font-bold text-zinc-500">رمز عبور ورود:</span>
-                                <div class="flex items-center gap-3">
-                                    <span class="font-mono text-emerald-400 text-lg font-black tracking-[0.2em]" dir="ltr" id="new-password">{{ session('password') }}</span>
-                                    <!-- Copy Button with Alpine -->
-                                    <button @click="navigator.clipboard.writeText('{{ session('password') }}'); copied = true; setTimeout(() => copied = false, 2000)"
-                                            class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-colors" title="کپی رمز عبور">
-                                        <svg x-show="!copied" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                        <svg x-show="copied" x-cloak class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                    </button>
-                                </div>
+                            <div class="flex items-center justify-between gap-3 text-xs">
+                                <span class="text-zinc-400">رمز عبور</span>
+                                <span class="font-mono text-emerald-400 font-bold" dir="ltr">{{ session('password') }}</span>
                             </div>
                         </div>
                     @endif
 
-                    <div class="space-y-3">
-                        <a href="{{ route('login') }}" class="flex items-center justify-center gap-2 w-full py-4 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-black text-sm transition-all shadow-[0_8px_20px_-6px_rgba(16,185,129,0.4)] hover:shadow-[0_12px_25px_-8px_rgba(16,185,129,0.6)] hover:-translate-y-0.5" wire:navigate>
-                            <span>ورود به داشبورد و دریافت کانفیگ</span>
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                        </a>
-                        <button wire:click="$set('step', 1); session()->forget('success_order');" class="w-full py-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
-                            خرید سرویس جدید
-                        </button>
+                    <div class="mt-6 grid gap-2">
+                        <a href="{{ route('login') }}" wire:navigate class="store-btn store-btn--primary store-btn--block">ورود به پنل و دریافت اطلاعات</a>
+                        <button wire:click="$set('step', 1); session()->forget('success_order');" class="store-btn store-btn--secondary store-btn--block">خرید سرویس جدید</button>
                     </div>
                 </div>
             </div>
         @else
 
-        <!-- ================= STEP 1 ================= -->
-            @if($step === 1)
-                <div class="animate-fade-in">
+        {{-- ================= HERO (only on catalogue step) ================= --}}
+        @if($step === 1)
+            <section class="store-hero">
+                <div>
+                    <span class="store-eyebrow">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        سرویس VPN و V2Ray
+                    </span>
+                    <h1 class="store-title">اتصال سریع، پایدار و امن؛<br class="hidden sm:block"> با سرویس مناسب خودت</h1>
+                    <p class="store-sub">پلن موردنظرت را انتخاب کن، در چند مرحله خرید کن و بلافاصله اطلاعات اتصال را از پنل کاربری دریافت کن.</p>
+                    <div class="store-actions">
+                        <a href="#plans" class="store-btn store-btn--primary">
+                            مشاهده پلن‌ها
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+                        </a>
+                        <a href="{{ route('tutorials.index') }}" wire:navigate class="store-btn store-btn--secondary">راهنمای اتصال</a>
+                    </div>
+                    <div class="mt-6 flex flex-wrap gap-2">
+                        @foreach(['تحویل خودکار پس از پرداخت', 'مدیریت سرویس از پنل کاربری', 'امکان تمدید آنلاین'] as $chip)
+                            <span class="store-filter-chip">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                {{ $chip }}
+                            </span>
+                        @endforeach
+                    </div>
+                </div>
 
-                    <!-- 4. Segmented Control Filter -->
-                    <div class="flex justify-center mb-12">
-                        <div class="inline-flex items-center p-1.5 bg-zinc-900/60 backdrop-blur-md border border-white/5 rounded-2xl shadow-inner overflow-x-auto max-w-full">
-                            <button wire:click="$set('selectedProtocol', 'all')" class="relative px-5 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 {{ $selectedProtocol === 'all' ? 'bg-zinc-800/80 text-white shadow-md' : 'text-zinc-500 hover:text-zinc-300' }}">
-                                همه سرویس‌ها
-                            </button>
+                <div class="store-hero-card hidden lg:block">
+                    <div class="flex items-center justify-between px-2 pt-1 pb-3">
+                        <span class="text-[10px] font-bold text-zinc-400">وضعیت سرویس</span>
+                        <span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-400"><span class="store-dot"></span> آماده فروش</span>
+                    </div>
+                    <svg viewBox="0 0 420 190" class="w-full h-auto" role="img" aria-label="نمای شبکه اتصال امن">
+                        <defs>
+                            <linearGradient id="storeLine" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stop-color="#3b82f6" stop-opacity=".55"/>
+                                <stop offset="100%" stop-color="#0ea5e9" stop-opacity=".15"/>
+                            </linearGradient>
+                        </defs>
+                        <g fill="none" stroke="url(#storeLine)" stroke-width="1.2">
+                            <path d="M70 140 L150 96 L235 132 L318 78 L360 120"/>
+                            <path d="M70 140 L150 96 L208 60 L318 78"/>
+                            <path d="M150 96 L235 132 L318 78"/>
+                        </g>
+                        <g fill="#0d1727" stroke="#3f6ea8" stroke-width="1.4">
+                            <circle cx="70" cy="140" r="6"/><circle cx="150" cy="96" r="6"/>
+                            <circle cx="208" cy="60" r="6"/><circle cx="235" cy="132" r="6"/>
+                            <circle cx="318" cy="78" r="6"/><circle cx="360" cy="120" r="6"/>
+                        </g>
+                        <g fill="#93c5fd" font-size="8" font-family="inherit">
+                            <text x="42" y="160">دستگاه شما</text>
+                            <text x="126" y="82">سرور ۱</text>
+                            <text x="292" y="64">سرور ۲</text>
+                        </g>
+                    </svg>
+                    <div class="store-hero-card__row">
+                        <span class="store-hero-card__label">پروتکل‌های قابل ارائه</span>
+                        <span class="store-hero-card__value">V2Ray · WireGuard · L2TP</span>
+                    </div>
+                    <div class="store-hero-card__row">
+                        <span class="store-hero-card__label">مدیریت مصرف</span>
+                        <span class="store-hero-card__value">از پنل کاربری</span>
+                    </div>
+                </div>
+            </section>
+        @endif
 
-                            <button wire:click="$set('selectedProtocol', 'wireguard')" class="relative px-5 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 flex items-center gap-2 {{ $selectedProtocol === 'wireguard' ? 'bg-brand-500/10 text-brand-400 shadow-md border border-brand-500/20' : 'text-zinc-500 hover:text-zinc-300' }}">
-                                <span>وایرگارد</span>
-                                <span class="bg-brand-500/20 px-1.5 py-0.5 rounded-md text-[9px] uppercase tracking-wider font-black">WG</span>
-                            </button>
+        {{-- ================= STEP 1: CATALOGUE ================= --}}
+        @if($step === 1)
+            <section id="plans" class="store-section" x-data="{ showMobileFilters: false }">
+                <div class="store-section__head">
+                    <div>
+                        <h2 class="store-section__title">انتخاب پلن</h2>
+                        <p class="store-section__sub">پلن‌ها مستقیماً از سیستم فروش آرتا خوانده می‌شوند؛ قیمت نهایی بر اساس حساب شما محاسبه شده است.</p>
+                    </div>
+                    <p class="text-[11px] text-zinc-500">{{ number_format($plans->count()) }} پلن قابل خرید</p>
+                </div>
 
-                            <button wire:click="$set('selectedProtocol', 'l2tp_openvpn')" class="relative px-5 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 {{ $selectedProtocol === 'l2tp_openvpn' ? 'bg-blue-500/10 text-blue-400 shadow-md border border-blue-500/20' : 'text-zinc-500 hover:text-zinc-300' }}">
-                                L2TP / OpenVPN
-                            </button>
-                        </div>
+                <div class="store-tabs" role="group" aria-label="دسته‌بندی سرویس">
+                    <button type="button" wire:click="setCategory('all')" class="store-tab" aria-pressed="{{ $category === 'all' ? 'true' : 'false' }}">
+                        همه سرویس‌ها <span class="store-tab__count">{{ $allPlansCount }}</span>
+                    </button>
+                    @foreach($categories as $cat)
+                        <button type="button" wire:click="setCategory('{{ $cat['key'] }}')" class="store-tab" aria-pressed="{{ $category === $cat['key'] ? 'true' : 'false' }}">
+                            <x-ui.icon :name="$cat['icon']" class="w-3.5 h-3.5" />
+                            {{ $cat['label'] }} <span class="store-tab__count">{{ $cat['count'] }}</span>
+                        </button>
+                    @endforeach
+                </div>
+
+                <div class="store-toolbar">
+                    <select wire:model.live="sortBy" class="store-select" aria-label="مرتب‌سازی">
+                        <option value="recommended">مرتب‌سازی: پیشنهادی</option>
+                        <option value="price_asc">ارزان‌ترین</option>
+                        <option value="price_desc">گران‌ترین</option>
+                        <option value="volume_desc">بیشترین حجم</option>
+                    </select>
+                    <select wire:model.live="volumeFilter" class="store-select hidden md:block" aria-label="فیلتر حجم">
+                        <option value="all">همه حجم‌ها</option>
+                        <option value="small">تا ۳۰ گیگ</option>
+                        <option value="medium">۳۱ تا ۸۰ گیگ</option>
+                        <option value="large">بیش از ۸۰ گیگ</option>
+                        <option value="unlimited">نامحدود</option>
+                    </select>
+                    <select wire:model.live="durationFilter" class="store-select hidden md:block" aria-label="فیلتر مدت">
+                        <option value="all">همه مدت‌ها</option>
+                        <option value="short">تا یک ماه</option>
+                        <option value="medium">یک تا سه ماه</option>
+                        <option value="long">بیش از سه ماه</option>
+                        <option value="no_expire">بدون انقضا</option>
+                    </select>
+                    <select wire:model.live="priceFilter" class="store-select hidden md:block" aria-label="فیلتر قیمت">
+                        <option value="all">همه قیمت‌ها</option>
+                        <option value="low">تا ۱۰۰ هزار تومان</option>
+                        <option value="mid">۱۰۰ تا ۳۰۰ هزار تومان</option>
+                        <option value="high">بیش از ۳۰۰ هزار تومان</option>
+                    </select>
+                    <button type="button" class="store-btn store-btn--secondary store-filters-toggle" @click="showMobileFilters = true">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.8" stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></svg>
+                        فیلترها
+                        @if($filtersActive > 0)<span class="store-tab__count">({{ $filtersActive }})</span>@endif
+                    </button>
+                    <div class="flex-1"></div>
+                    @if($filtersActive > 0)
+                        <button type="button" wire:click="clearFilters" class="store-btn store-btn--ghost">پاک‌کردن فیلترها</button>
+                    @endif
+                </div>
+
+                <div class="store-loading mt-4">
+                    <div wire:loading.delay wire:target="sortBy,volumeFilter,durationFilter,priceFilter,setCategory,clearFilters" class="store-loading__overlay">
+                        <span class="store-spinner"></span> در حال به‌روزرسانی…
                     </div>
 
-                    <!-- 5. Product Cards -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                    @forelse($plans as $plan)
-                        @php
-                            $n = strtolower($plan->name);
-                            $isWg = str_contains($n, 'wireguard') || str_contains($n, 'وایرگارد') || str_contains($n, 'wg');
-                            $isGaming = str_contains($n, 'game') || str_contains($n, 'گیم') || str_contains($n, 'پینگ') || str_contains($n, 'ترید');
-                        @endphp
-
-                        <!-- Card Component -->
-                            <div wire:key="plan-{{ $plan->id }}" class="group relative bg-zinc-900/40 backdrop-blur-xl border border-white/[0.05] rounded-[1.25rem] p-7 flex flex-col hover:border-brand-500/40 transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_20px_40px_-15px_rgba(59,130,246,0.15)] overflow-hidden cursor-pointer" wire:click="selectPlan({{ $plan->id }})">
-
-                                <!-- Card Hover Glow -->
-                                <div class="absolute inset-0 bg-gradient-to-br from-brand-500/0 to-brand-500/0 group-hover:from-brand-500/5 group-hover:to-transparent transition-all duration-500 pointer-events-none"></div>
-
-                                <!-- 6. Gaming Badge (Visual only based on name) -->
-                                @if($isGaming)
-                                    <div class="absolute top-0 right-8 bg-gradient-to-b from-brand-500 to-brand-500 text-white text-[9px] font-black tracking-widest uppercase px-3 py-1.5 rounded-b-lg shadow-[0_5px_15px_rgba(59,130,246,0.4)] z-10 flex items-center gap-1.5">
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                                        ویژه گیمینگ
-                                    </div>
-                            @endif
-
-                            <!-- Header -->
-                                <div class="flex justify-between items-start mb-6 relative z-10 pt-2">
-                                    <h3 class="text-xl font-black text-white tracking-tight">{{ $plan->name }}</h3>
-                                    @if($isWg)
-                                        <span class="bg-zinc-800 text-brand-400 border border-brand-500/20 text-[10px] font-black px-2.5 py-1.5 rounded-lg uppercase tracking-wider">WireGuard</span>
-                                    @else
-                                        <span class="bg-zinc-800 text-blue-400 border border-blue-500/20 text-[10px] font-black px-2.5 py-1.5 rounded-lg uppercase tracking-wider">L2TP / OPVN</span>
+                    <div class="store-grid" wire:loading.class.delay="opacity-60">
+                        @forelse($plans as $plan)
+                            <article class="store-plan" wire:key="plan-{{ $plan->id }}">
+                                <div class="store-plan__top">
+                                    <span class="store-badge">
+                                        <x-ui.icon :name="$plan->catalog_category_icon" class="w-3 h-3" />
+                                        {{ $plan->catalog_category_label }}
+                                    </span>
+                                    @if($bestValueId === $plan->id)
+                                        <span class="store-badge store-badge--muted">به‌صرفه‌ترین</span>
                                     @endif
                                 </div>
 
-                                <!-- Price -->
-                                <div class="mb-8 relative z-10">
-                                    <div class="flex items-baseline gap-2">
-                                        <span class="text-4xl font-black text-white font-mono tracking-tighter">{{ number_format($plan->final_sell_price) }}</span>
-                                        <span class="text-xs font-bold text-zinc-500">تومان</span>
-                                    </div>
+                                <h3 class="store-plan__name">{{ $plan->name }}</h3>
+
+                                <div class="store-plan__price">
+                                    <strong>{{ number_format((int) $plan->final_sell_price) }}</strong>
+                                    <span>تومان</span>
                                 </div>
 
-                                <!-- Features Mini Grid -->
-                                <div class="grid grid-cols-2 gap-y-5 gap-x-4 mb-8 flex-1 relative z-10">
-                                    <div class="flex flex-col gap-1">
-                                        <span class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">حجم ترافیک</span>
-                                        <span class="text-sm font-black text-white flex items-center gap-1.5">
-                                            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                            {{ $plan->group_volume > 0 ? $plan->group_volume . ' گیگابایت' : 'نامحدود ∞' }}
-                                        </span>
-                                    </div>
-                                    <div class="flex flex-col gap-1">
-                                        <span class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">اعتبار زمانی</span>
-                                        <span class="text-sm font-black text-white flex items-center gap-1.5">
-                                            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                            {{ $plan->expire_value ?? '30' }} {{ $plan->expire_type === 'days' ? 'روز' : 'ماه' }}
-                                        </span>
-                                    </div>
-                                    <div class="flex flex-col gap-1 col-span-2">
-                                        <span class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">اتصال همزمان</span>
-                                        <span class="text-sm font-black text-white flex items-center gap-1.5">
-                                            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
-                                            {{ $plan->multi_login ?? 1 }} کاربر
-                                        </span>
-                                    </div>
+                                <div class="store-plan__meta">
+                                    <div class="store-meta-row"><span>حجم</span><b>{{ \App\Livewire\Store\Storefront::volumeLabel($plan) }}</b></div>
+                                    <div class="store-meta-row"><span>مدت اعتبار</span><b>{{ \App\Livewire\Store\Storefront::durationLabel($plan) }}</b></div>
+                                    <div class="store-meta-row"><span>دستگاه هم‌زمان</span><b>{{ $plan->multi_login ?: 1 }} دستگاه</b></div>
                                 </div>
 
-                                <!-- 8. CTA Button -->
-                                <button class="relative z-10 w-full py-4 rounded-2xl bg-zinc-800 text-white font-bold text-sm group-hover:bg-gradient-to-r group-hover:from-brand-500 group-hover:to-brand-600 group-hover:shadow-[0_8px_20px_-6px_rgba(59,130,246,0.5)] transition-all duration-300">
-                                    انتخاب سرویس
-                                </button>
-                            </div>
-                    @empty
-                        <!-- 10. Empty State -->
-                            <div class="col-span-full py-20 flex flex-col items-center justify-center bg-zinc-900/20 backdrop-blur-sm border border-white/5 rounded-[1.25rem] text-center">
-                                <div class="w-16 h-16 bg-zinc-800/50 rounded-2xl flex items-center justify-center text-zinc-500 mb-4">
-                                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                                <div class="store-plan__features">
+                                    <span class="store-filter-chip">تحویل خودکار</span>
+                                    <span class="store-filter-chip">تمدیدپذیر</span>
+                                    <span class="store-filter-chip">پنل مدیریت</span>
                                 </div>
-                                <h3 class="text-lg font-black text-white mb-2">سرویسی پیدا نشد</h3>
-                                <p class="text-sm text-zinc-500 font-medium">در حال حاضر برای این پروتکل، سرویسی برای خرید موجود نیست.</p>
+
+                                <div class="store-plan__cta">
+                                    <button type="button" wire:click="selectPlan({{ $plan->id }})" class="store-btn store-btn--primary flex-1">خرید سرویس</button>
+                                    <button type="button" wire:click="openDetails({{ $plan->id }})" class="store-btn store-btn--secondary">جزئیات</button>
+                                </div>
+                            </article>
+                        @empty
+                            <div class="store-empty">
+                                <div class="w-12 h-12 rounded-2xl bg-white/[0.04] border border-white/10 text-zinc-400 flex items-center justify-center">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+                                </div>
+                                <h3 class="mt-4 text-sm font-black text-white">پلنی با این فیلترها پیدا نشد</h3>
+                                <p class="mt-2 text-xs text-zinc-500 leading-7">فیلترها را تغییر دهید یا همه پلن‌ها را ببینید.</p>
+                                <button type="button" wire:click="clearFilters" class="store-btn store-btn--secondary mt-4">نمایش همه پلن‌ها</button>
                             </div>
                         @endforelse
                     </div>
                 </div>
-            @endif
 
-        @if(in_array($step, [2, 3]))
-            <div class="commerce-coupon">
-                <label for="checkout-coupon" class="commerce-coupon-title"><x-ui.icon name="ticket" />کد تخفیف دارید؟</label>
-                <div class="commerce-coupon-control"><input id="checkout-coupon" wire:model="couponCode" dir="ltr" class="commerce-input" placeholder="کد را اینجا وارد کنید" maxlength="64" autocomplete="off"><button type="button" wire:click="applyCoupon" wire:loading.attr="disabled" class="commerce-button">اعمال کد</button>@if($couponCode)<button type="button" wire:click="removeCoupon" class="commerce-button commerce-button-quiet">حذف</button>@endif</div>
-                @error('couponCode')<p role="alert" class="commerce-field-error mt-3">{{ $message }}</p>@enderror
-                @if($discountAmount)<div class="commerce-coupon-result"><span>{{ number_format($discountAmount) }} تومان تخفیف</span><span>مبلغ نهایی: {{ number_format($selectedPlanPrice) }} تومان</span></div>@endif
-            </div>
-        @endif
-        <!-- ================= STEP 2 ================= -->
-            @if($step === 2)
-                <div class="max-w-2xl mx-auto w-full flex flex-col md:flex-row gap-6 animate-fade-in">
-
-                    <!-- 12. Checkout Summary (Left/Top side) -->
-                    <div class="w-full md:w-5/12 bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-2xl p-6 h-fit order-2 md:order-1">
-                        <div class="flex items-center justify-between mb-6 pb-4 border-b border-white/5">
-                            <span class="text-sm font-bold text-white">خلاصه سفارش</span>
-                            <button wire:click="previousStep" class="text-[10px] font-bold text-brand-500 hover:text-brand-400 bg-brand-500/10 px-2.5 py-1.5 rounded-lg transition-colors">ویرایش</button>
-                        </div>
-
-                        <div class="space-y-4 mb-6">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-zinc-500">سرویس:</span>
-                                <span class="text-sm font-black text-zinc-200">{{ $selectedPlan->name }}</span>
+                {{-- Mobile filters bottom sheet --}}
+                <div x-show="showMobileFilters" x-cloak class="md:hidden">
+                    <div class="store-drawer" @click.self="showMobileFilters = false">
+                        <div class="store-drawer__panel">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-sm font-black text-white">فیلتر پلن‌ها</h3>
+                                <button type="button" class="store-close" @click="showMobileFilters = false" aria-label="بستن فیلترها">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                                </button>
                             </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-zinc-500">حجم:</span>
-                                <span class="text-xs font-bold text-zinc-200">{{ $selectedPlan->group_volume > 0 ? $selectedPlan->group_volume . ' GB' : 'نامحدود' }}</span>
-                            </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-zinc-500">اعتبار:</span>
-                                <span class="text-xs font-bold text-zinc-200">{{ $selectedPlan->expire_value ?? '30' }} {{ $selectedPlan->expire_type === 'days' ? 'روز' : 'ماه' }}</span>
-                            </div>
-                        </div>
-
-                        <div class="pt-4 border-t border-white/5 flex justify-between items-end">
-                            <span class="text-xs font-bold text-zinc-500">مبلغ نهایی:</span>
-                            <div class="text-left">
-                                <span class="text-2xl font-black text-brand-500 font-mono tracking-tighter">{{ number_format($selectedPlanPrice) }}</span>
-                                <span class="text-[10px] font-bold text-zinc-500 ml-1">تومان</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 11. Customer Details (Right/Bottom side) -->
-                    <div class="w-full md:w-7/12 bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-2xl p-6 md:p-8 order-1 md:order-2">
-                        <h3 class="text-lg font-black text-white mb-6">مشخصات مشتری</h3>
-
-                    @if(Auth::check())
-                        <!-- User Summary Card -->
-                            <div class="bg-zinc-950/50 border border-emerald-500/20 rounded-2xl p-5 mb-8">
-                                <div class="flex items-center gap-3 mb-4">
-                                    <div class="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                                    </div>
-                                    <span class="text-xs font-bold text-emerald-400">شما وارد حساب کاربری هستید</span>
+                            <div class="space-y-3">
+                                <div class="store-field">
+                                    <label>مرتب‌سازی</label>
+                                    <select wire:model.live="sortBy" class="store-select w-full">
+                                        <option value="recommended">پیشنهادی</option>
+                                        <option value="price_asc">ارزان‌ترین</option>
+                                        <option value="price_desc">گران‌ترین</option>
+                                        <option value="volume_desc">بیشترین حجم</option>
+                                    </select>
                                 </div>
-                                <div class="space-y-2 pl-11">
-                                    <div class="text-sm font-bold text-white">{{ Auth::user()->name }}</div>
-                                    <div class="text-xs font-bold text-zinc-500 font-mono" dir="ltr">{{ Auth::user()->phone ?? Auth::user()->email ?? Auth::user()->name }}</div>
+                                <div class="store-field">
+                                    <label>حجم</label>
+                                    <select wire:model.live="volumeFilter" class="store-select w-full">
+                                        <option value="all">همه حجم‌ها</option>
+                                        <option value="small">تا ۳۰ گیگ</option>
+                                        <option value="medium">۳۱ تا ۸۰ گیگ</option>
+                                        <option value="large">بیش از ۸۰ گیگ</option>
+                                        <option value="unlimited">نامحدود</option>
+                                    </select>
+                                </div>
+                                <div class="store-field">
+                                    <label>قیمت</label>
+                                    <select wire:model.live="priceFilter" class="store-select w-full">
+                                        <option value="all">همه قیمت‌ها</option>
+                                        <option value="low">تا ۱۰۰ هزار تومان</option>
+                                        <option value="mid">۱۰۰ تا ۳۰۰ هزار تومان</option>
+                                        <option value="high">بیش از ۳۰۰ هزار تومان</option>
+                                    </select>
+                                </div>
+                                <div class="store-field">
+                                    <label>مدت اعتبار</label>
+                                    <select wire:model.live="durationFilter" class="store-select w-full">
+                                        <option value="all">همه مدت‌ها</option>
+                                        <option value="short">تا یک ماه</option>
+                                        <option value="medium">یک تا سه ماه</option>
+                                        <option value="long">بیش از سه ماه</option>
+                                        <option value="no_expire">بدون انقضا</option>
+                                    </select>
                                 </div>
                             </div>
-                    @else
-                        <!-- Guest Form -->
-                            <div class="space-y-5 mb-8">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-zinc-400 mb-2 pl-1">نام و نام خانوادگی</label>
-                                    <div class="relative group">
-                                        <div class="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none text-zinc-500 group-focus-within:text-brand-500 transition-colors">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                                        </div>
-                                        <input wire:model="name" type="text" class="block w-full pr-11 pl-4 py-3.5 bg-zinc-950/50 border border-zinc-800 rounded-xl text-white placeholder-zinc-600 focus:outline-none focus:bg-zinc-900/80 focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm font-medium shadow-inner" placeholder="نام خود را وارد کنید">
-                                    </div>
-                                    @error('name') <span class="text-red-400 text-[10px] mt-1.5 block font-bold px-1">{{ $message }}</span> @enderror
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-bold text-zinc-400 mb-2 pl-1">شماره موبایل (جهت دریافت مشخصات)</label>
-                                    <div class="relative group">
-                                        <div class="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none text-zinc-500 group-focus-within:text-brand-500 transition-colors">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
-                                        </div>
-                                        <input wire:model="phone" type="text" placeholder="09xxxxxxxxx" class="block w-full pr-11 pl-4 py-3.5 bg-zinc-950/50 border border-zinc-800 rounded-xl text-white placeholder-zinc-600 focus:outline-none focus:bg-zinc-900/80 focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm font-medium tracking-wider font-mono shadow-inner" dir="ltr">
-                                    </div>
-                                    @error('phone') <span class="text-red-400 text-[10px] mt-1.5 block font-bold px-1">{{ $message }}</span> @enderror
-                                </div>
-                                <div class="flex items-start gap-2 bg-zinc-950/30 p-3 rounded-xl border border-white/[0.02]">
-                                    <svg class="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                    <p class="text-[10px] text-zinc-400 font-medium leading-relaxed">برای ثبت سفارش وارد حساب شوید؛ ثبت‌نام از صفحه ورود انجام می‌شود. پرداخت خودکار تنها پس از دریافت پیام بانکی معتبر تأیید خواهد شد.</p>
-                                </div>
+                            <div class="mt-5 grid grid-cols-2 gap-2">
+                                <button type="button" wire:click="clearFilters" class="store-btn store-btn--secondary">پاک‌کردن</button>
+                                <button type="button" class="store-btn store-btn--primary" @click="showMobileFilters = false">اعمال</button>
                             </div>
-                    @endif
-
-                    <!-- Actions -->
-                        <div class="flex gap-3 pt-2">
-                            <button wire:click="previousStep" class="px-5 py-3.5 rounded-xl bg-zinc-800 text-white font-bold text-sm hover:bg-zinc-700 transition-colors">بازگشت</button>
-                            <button wire:click="goToPayment" class="flex-1 py-3.5 rounded-xl bg-white text-zinc-900 font-black text-sm hover:bg-zinc-200 transition-colors shadow-[0_0_15px_rgba(255,255,255,0.1)] hover:shadow-[0_0_25px_rgba(255,255,255,0.2)]">ادامه به پرداخت</button>
                         </div>
                     </div>
-
                 </div>
-            @endif
+            </section>
 
-        <!-- ================= STEP 3 ================= -->
-            @if($step === 3)
-                <div class="max-w-2xl mx-auto w-full flex flex-col md:flex-row gap-6 animate-fade-in">
-
-                    <!-- Checkout Summary (Left/Top side) -->
-                    <div class="w-full md:w-5/12 bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-2xl p-6 h-fit order-2 md:order-1">
-                        <div class="flex items-center justify-between mb-6 pb-4 border-b border-white/5">
-                            <span class="text-sm font-bold text-white">پرداخت نهایی</span>
-                        </div>
-
-                        <div class="text-center mb-6">
-                            <p class="text-xs text-zinc-400 font-bold mb-2">مبلغ قابل پرداخت</p>
-                            <div class="flex items-baseline justify-center gap-1.5">
-                                <span class="text-4xl text-brand-500 font-black font-mono tracking-tighter">{{ number_format($selectedPlanPrice) }}</span>
-                                <span class="text-[11px] text-zinc-500 font-bold">تومان</span>
-                            </div>
-                        </div>
-
-                        <div class="bg-zinc-950/50 rounded-xl p-4 space-y-3">
-                            <div class="flex justify-between items-center">
-                                <span class="text-[11px] font-bold text-zinc-500">سرویس:</span>
-                                <span class="text-[11px] font-bold text-zinc-300">{{ $selectedPlan->name }}</span>
-                            </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-[11px] font-bold text-zinc-500">مشتری:</span>
-                                <span class="text-[11px] font-bold text-zinc-300">{{ $name ?? (Auth::check() ? Auth::user()->name : '') }}</span>
-                            </div>
-                        </div>
+            {{-- Benefits --}}
+            <section class="store-section">
+                <div class="store-section__head">
+                    <div>
+                        <h2 class="store-section__title">چرا این سرویس‌ها؟</h2>
+                        <p class="store-section__sub">فقط قابلیت‌هایی که واقعاً در زیرساخت و پنل وجود دارند.</p>
                     </div>
+                </div>
+                <div class="store-benefits">
+                    @foreach([
+                        ['zap', 'تحویل سریع', 'پس از تأیید پرداخت، اطلاعات اتصال در پنل کاربری ساخته می‌شود.'],
+                        ['wallet', 'پرداخت‌های متنوع', 'کیف پول، واریز بانکی با تأیید پیامکی یا فیش بانکی.'],
+                        ['chart', 'نمایش مصرف', 'حجم مصرف‌شده و باقی‌مانده را در پنل و صفحه وضعیت ببینید.'],
+                        ['refresh', 'تمدید آنلاین', 'تمدید و تغییر حجم بدون نیاز به خرید مجدد یا ساخت اکانت جدید.'],
+                        ['headset', 'پشتیبانی فنی', 'از طریق تیکت و کانال پشتیبانی، در جریان وضعیت سرویس هستید.'],
+                        ['users', 'اتصال چند دستگاه', 'تعداد دستگاه هم‌زمان در هر پلن مشخص است و توسط سرور کنترل می‌شود.'],
+                    ] as [$icon, $title, $desc])
+                        <div class="store-benefit">
+                            <span class="store-benefit__icon"><x-ui.icon :name="$icon" class="w-4 h-4" /></span>
+                            <h3>{{ $title }}</h3>
+                            <p>{{ $desc }}</p>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
 
-                    <!-- 13. Payment Options (Right/Bottom side) -->
-                    <div class="w-full md:w-7/12 bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-2xl p-6 md:p-8 order-1 md:order-2">
-                        <h3 class="text-lg font-black text-white mb-6">روش پرداخت</h3>
-                        @include('livewire.store.payment-methods')
-                        @error('wallet')<p role="alert" class="text-red-400 mb-3">{{ $message }}</p>@enderror
+            {{-- Connection guide --}}
+            <section class="store-section">
+                <div class="store-section__head">
+                    <div>
+                        <h2 class="store-section__title">راهنمای اتصال</h2>
+                        <p class="store-section__sub">سیستم‌عامل خود را انتخاب کنید و راهنمای اختصاصی را ببینید.</p>
+                    </div>
+                    <a href="{{ route('tutorials.index') }}" wire:navigate class="store-btn store-btn--ghost">همه راهنماها</a>
+                </div>
+                <div class="store-os-grid">
+                    @foreach([
+                        ['اندروید', 'کلاینت‌های سازگار: v2rayNG، Hiddify', 'phone'],
+                        ['iOS', 'کلاینت‌های سازگار: Streisand، Hiddify', 'phone'],
+                        ['ویندوز', 'کلاینت‌های سازگار: v2rayN، Hiddify', 'monitor'],
+                        ['مک‌اوب‌اس', 'کلاینت‌های سازگار: V2Box، Hiddify', 'laptop'],
+                    ] as [$os, $hint, $icon])
+                        <a href="{{ route('tutorials.index') }}" wire:navigate class="store-os">
+                            <x-ui.icon :name="$icon" class="w-5 h-5 text-brand-300" />
+                            <strong>{{ $os }}</strong>
+                            <span>{{ $hint }}</span>
+                            <span class="text-[11px] font-bold text-brand-300 mt-1">مشاهده راهنما ←</span>
+                        </a>
+                    @endforeach
+                </div>
+                <p class="mt-3 text-[11px] text-zinc-500 leading-6">فایل‌ها و راهنمای نصب از <a href="{{ route('downloads.index') }}" wire:navigate class="text-brand-300 hover:text-brand-200">مرکز دانلود</a> قابل دریافت است.</p>
+            </section>
 
-                    @if(Auth::check())
-                            <!-- 14. Wallet View -->
-                            @if($paymentMethod === 'wallet')
-                                <div class="bg-zinc-950/80 border border-zinc-800 rounded-2xl p-6 text-center mb-8 relative overflow-hidden">
-                                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-emerald-500 to-transparent opacity-50"></div>
-                                    <p class="text-xs text-zinc-400 font-bold mb-3">موجودی کیف پول شما</p>
-                                    <div class="flex justify-center items-baseline gap-1.5 mb-2">
-                                        <p class="text-2xl text-white font-black font-mono tracking-wider">{{ number_format(Auth::user()->balance) }}</p>
-                                        <span class="text-[10px] text-zinc-500 font-bold">تومان</span>
+            {{-- FAQ --}}
+            <section class="store-section" id="faq">
+                <div class="store-section__head">
+                    <div>
+                        <h2 class="store-section__title">سوالات متداول</h2>
+                        <p class="store-section__sub">پاسخ کوتاه به پرتکرارترین سوال‌ها.</p>
+                    </div>
+                </div>
+                <div class="store-faq">
+                    @foreach([
+                        ['چطور سرویس خریداری کنم؟', 'پلن مناسب را انتخاب کنید، وارد حساب کاربری شوید، روش پرداخت را انتخاب و سفارش را نهایی کنید. پس از تأیید پرداخت، سرویس روی پنل ساخته می‌شود.'],
+                        ['بعد از خرید چطور اطلاعات اتصال را دریافت کنم؟', 'در پنل کاربری، بخش سرویس‌ها، لینک اشتراک و QR مخصوص سرویس شما نمایش داده می‌شود. همان لینک را در کلاینت وارد کنید.'],
+                        ['چطور حجم باقی‌مانده را ببینم؟', 'در پنل کاربری و همچنین صفحه وضعیت اشتراک، حجم کل، مصرف‌شده و باقی‌مانده به‌روز نمایش داده می‌شود.'],
+                        ['چطور اشتراک را تمدید کنم؟', 'از صفحه سرویس، دکمه تمدید را بزنید و پلن تمدید را انتخاب کنید. لینک اشتراک شما تغییر نمی‌کند.'],
+                        ['اگر حجم تمام شود چه اتفاقی می‌افتد؟', 'مطابق تنظیمات پنل، اتصال غیرفعال می‌شود تا زمانی که حجم اضافه یا سرویس تمدید شود.'],
+                        ['آیا امکان استفاده روی چند دستگاه وجود دارد؟', 'بله، تعداد دستگاه هم‌زمان در مشخصات هر پلن ذکر شده و توسط سرور کنترل می‌شود.'],
+                        ['چطور با پشتیبانی ارتباط بگیرم؟', 'از بخش پشتیبانی در پنل کاربری می‌توانید تیکت ثبت کنید یا از کانال پشتیبانی استفاده کنید.'],
+                    ] as [$q, $a])
+                        <details>
+                            <summary>{{ $q }}</summary>
+                            <p>{{ $a }}</p>
+                        </details>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
+        {{-- ================= CHECKOUT STEPS ================= --}}
+        @if(in_array($step, [2, 3]) && $selectedPlan)
+            <div class="store-section">
+                <div class="store-steps">
+                    @foreach([1 => 'انتخاب پلن', 2 => 'بررسی سفارش', 3 => 'پرداخت'] as $num => $label)
+                        <span class="store-step {{ $step === $num ? 'store-step--active' : ($step > $num ? 'store-step--done' : '') }}">
+                            <span class="store-step__num">{{ $step > $num ? '✓' : $num }}</span>{{ $label }}
+                        </span>
+                    @endforeach
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    {{-- Summary --}}
+                    <aside class="lg:col-span-4 order-2 lg:order-1">
+                        <div class="store-panel lg:sticky lg:top-24">
+                            <div class="flex items-center justify-between mb-3">
+                                <h2 class="store-panel__title">خلاصه سفارش</h2>
+                                <button wire:click="previousStep" class="text-[11px] font-bold text-brand-300 hover:text-brand-200">ویرایش</button>
+                            </div>
+                            <div class="store-summary__row"><span>پلن</span><b>{{ $selectedPlan->name }}</b></div>
+                            <div class="store-summary__row"><span>حجم</span><b>{{ \App\Livewire\Store\Storefront::volumeLabel($selectedPlan) }}</b></div>
+                            <div class="store-summary__row"><span>مدت اعتبار</span><b>{{ \App\Livewire\Store\Storefront::durationLabel($selectedPlan) }}</b></div>
+                            <div class="store-summary__row"><span>تعداد</span><b>۱ سرویس</b></div>
+                            @if($discountAmount > 0)
+                                <div class="store-summary__row text-emerald-400"><span>تخفیف</span><b class="text-emerald-400">- {{ number_format((int) $discountAmount) }} تومان</b></div>
+                            @endif
+                            <div class="store-summary__row store-summary__total">
+                                <span class="text-zinc-300 font-bold">مبلغ نهایی</span>
+                                <b class="text-lg text-white">{{ number_format((int) $selectedPlanPrice) }} <span class="text-[10px] text-zinc-500 font-normal">تومان</span></b>
+                            </div>
+                            @if($step === 2)
+                                <div class="mt-4">
+                                    <label class="block text-[10px] font-bold text-zinc-400 mb-1.5">کد تخفیف</label>
+                                    <div class="flex gap-2">
+                                        <input wire:model="couponCode" dir="ltr" maxlength="64" autocomplete="off" class="store-select flex-1" placeholder="کد تخفیف">
+                                        <button type="button" wire:click="applyCoupon" wire:loading.attr="disabled" class="store-btn store-btn--secondary">اعمال</button>
                                     </div>
-
-                                    @if(Auth::user()->balance < $selectedPlanPrice)
-                                        <div class="mt-4 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 flex items-start gap-2 text-right">
-                                            <svg class="w-4 h-4 text-rose-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-                                            <p class="text-[10px] text-rose-400 font-bold leading-relaxed">موجودی کیف پول شما برای این خرید کافی نیست. لطفاً از طریق فیش بانکی اقدام کنید.</p>
-                                        </div>
-                                    @endif
-                                    @error('wallet') <p class="text-[10px] text-rose-500 font-bold mt-3">{{ $message }}</p> @enderror
+                                    @if($couponCode)<button type="button" wire:click="removeCoupon" class="mt-2 text-[10px] font-bold text-zinc-400 hover:text-white">حذف کد</button>@endif
+                                    @error('couponCode')<p class="mt-2 text-[10px] text-rose-400">{{ $message }}</p>@enderror
                                 </div>
                             @endif
-                        @endif
+                        </div>
+                    </aside>
 
-                    <!-- 15. Bank Transfer Card & 16. Upload -->
-                        @if($paymentMethod === 'receipt')
-                            <div class="bg-zinc-950/50 border border-zinc-800 rounded-2xl p-5 mb-6 relative overflow-hidden" x-data="{ copied: false }">
-                                <p class="text-[10px] text-zinc-500 font-bold mb-4 uppercase tracking-wider">اطلاعات واریز به حساب</p>
+                    {{-- Main --}}
+                    <div class="lg:col-span-8 order-1 lg:order-2">
+                        @if($step === 2)
+                            <div class="store-panel">
+                                <h2 class="store-panel__title">ادامه خرید</h2>
+                                <p class="mt-1 text-xs text-zinc-500 leading-7">برای ثبت سفارش باید وارد حساب کاربری شوید؛ اطلاعات مشتری از حساب شما خوانده می‌شود.</p>
 
-                                @if($bankDetails)
-                                    <div class="flex justify-between items-center bg-zinc-900 rounded-xl p-4 border border-white/5">
-                                        <div>
-                                            <p class="text-[10px] text-zinc-500 mb-1">شماره کارت</p>
-                                            <div class="text-base sm:text-lg font-black text-white font-mono tracking-widest" dir="ltr">{{ $bankDetails->card_number }}</div>
-                                            <p class="text-[10px] text-zinc-400 font-bold mt-1.5">{{ $bankDetails->account_name }}</p>
+                                @auth
+                                    <div class="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] p-4">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <div>
+                                                <p class="text-[10px] text-emerald-400 font-bold">وارد شده به عنوان</p>
+                                                <p class="text-sm font-bold text-white mt-1">{{ auth()->user()->name }}</p>
+                                                <p class="text-[10px] text-zinc-500 font-mono mt-0.5" dir="ltr">{{ auth()->user()->phone ?? auth()->user()->email }}</p>
+                                            </div>
+                                            <span class="text-[10px] font-bold text-zinc-400">موجودی: {{ number_format((int) auth()->user()->balance) }} تومان</span>
                                         </div>
-                                        <button @click="navigator.clipboard.writeText('{{ $bankDetails->card_number }}'); copied = true; setTimeout(() => copied = false, 2000)" class="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-colors" title="کپی شماره کارت">
-                                            <svg x-show="!copied" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                            <svg x-show="copied" x-cloak class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                        </button>
+                                    </div>
+                                    <div class="mt-4 flex flex-col sm:flex-row gap-2">
+                                        <button wire:click="goToPayment" class="store-btn store-btn--primary flex-1">ادامه به پرداخت</button>
+                                        <button wire:click="previousStep" class="store-btn store-btn--secondary">بازگشت</button>
                                     </div>
                                 @else
-                                    <div class="bg-rose-500/10 border border-rose-500/20 rounded-xl p-4 text-center">
-                                        <p class="text-xs text-rose-400 font-bold">اطلاعات حساب بانکی ثبت نشده است!</p>
+                                    <div class="mt-4 flex flex-col sm:flex-row gap-2">
+                                        <a href="{{ route('login') }}" class="store-btn store-btn--primary flex-1">ورود / ثبت‌نام و ادامه</a>
+                                        <button wire:click="previousStep" class="store-btn store-btn--secondary">بازگشت</button>
                                     </div>
-                                @endif
+                                @endauth
                             </div>
+                        @endif
 
-                            <!-- 16. Upload Dropzone -->
-                            <div class="mb-8">
-                                <label class="block text-[11px] font-bold text-zinc-400 mb-2 pl-1">آپلود فیش واریزی <span class="text-rose-500">*</span></label>
-                                <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-zinc-700/50 bg-zinc-950/30 rounded-2xl cursor-pointer hover:bg-zinc-900/50 hover:border-brand-500/50 transition-colors group">
-                                    <div class="flex flex-col items-center justify-center pt-5 pb-6">
-                                        <svg class="w-8 h-8 text-zinc-500 group-hover:text-brand-500 transition-colors mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-                                        <p class="text-xs font-bold text-zinc-400 group-hover:text-zinc-300">برای آپلود فیش کلیک کنید</p>
-                                        <p class="text-[10px] text-zinc-600 mt-1 font-medium">PNG, JPG حداکثر ۲ مگابایت</p>
-                                    </div>
-                                    <input wire:model="receipt" type="file" accept="image/*" class="hidden">
-                                </label>
-                                <div wire:loading wire:target="receipt" class="text-[10px] text-amber-500 mt-2 font-bold flex items-center gap-1.5 justify-center">
-                                    <svg class="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                    در حال آپلود فیش...
+                        @if($step === 3)
+                            <div class="store-panel">
+                                <h2 class="store-panel__title">روش پرداخت</h2>
+                                <div class="mt-4">
+                                    @include('livewire.store.payment-methods')
                                 </div>
-                                @if($receipt)
-                                    <div class="text-[10px] text-emerald-500 mt-2 font-bold text-center flex items-center justify-center gap-1">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                        فایل انتخاب شد
+
+                                @error('wallet')<p role="alert" class="mt-3 text-xs text-rose-400">{{ $message }}</p>@enderror
+
+                                @if($paymentMethod === 'wallet')
+                                    <div class="mt-4 rounded-2xl border border-zinc-700/60 bg-zinc-950/50 p-5 text-center">
+                                        <p class="text-[11px] text-zinc-400 font-bold">موجودی کیف پول</p>
+                                        <p class="mt-2 text-2xl font-black text-white" dir="ltr">{{ number_format((int) auth()->user()->balance) }} <span class="text-xs text-zinc-500">تومان</span></p>
+                                        @if(auth()->user()->balance < $selectedPlanPrice)
+                                            <p class="mt-3 text-[11px] text-rose-400 font-bold">موجودی کافی نیست؛ از واریز بانکی یا فیش استفاده کنید.</p>
+                                        @endif
                                     </div>
                                 @endif
-                                @error('receipt') <span class="text-rose-500 text-[10px] mt-1.5 block font-bold text-center">{{ $message }}</span> @enderror
-                            </div>
-                    @endif
 
-                    <!-- 17. Submit Actions -->
-                        <div class="flex gap-3 pt-2">
-                            <button wire:click="previousStep" class="px-5 py-3.5 rounded-xl bg-zinc-800 text-white font-bold text-sm hover:bg-zinc-700 transition-colors">بازگشت</button>
-                            <button wire:click="submitOrder" wire:loading.attr="disabled" wire:target="submitOrder,receipt" class="flex-1 py-3.5 rounded-xl {{ $paymentMethod === 'wallet' ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.4)]' : 'bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 shadow-[0_8px_20px_-6px_rgba(59,130,246,0.4)]' }} text-white font-black text-sm transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2">
-                                <svg wire:loading wire:target="submitOrder" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                <span wire:loading.remove wire:target="submitOrder">
-                                    {{ $paymentMethod === 'wallet' ? 'پرداخت و دریافت سرویس' : ($paymentMethod === 'bank' ? 'ثبت سفارش و دریافت مبلغ واریز' : 'ثبت پرداخت و ارسال فیش') }}
-                                </span>
-                                <span wire:loading wire:target="submitOrder">در حال پردازش...</span>
-                            </button>
+                                @if($paymentMethod === 'receipt')
+                                    <div class="mt-4 rounded-2xl border border-zinc-700/60 bg-zinc-950/50 p-4" x-data="{ copied:false }">
+                                        @if($bankDetails)
+                                            <p class="text-[10px] text-zinc-500 mb-2">شماره کارت برای واریز</p>
+                                            <div class="flex items-center justify-between gap-3 bg-zinc-900 rounded-xl border border-zinc-800 p-3">
+                                                <div>
+                                                    <p class="text-base font-black text-white font-mono tracking-widest" dir="ltr">{{ $bankDetails->card_number }}</p>
+                                                    <p class="text-[10px] text-zinc-400 mt-1">{{ $bankDetails->account_name }}</p>
+                                                </div>
+                                                <button type="button" @click="navigator.clipboard.writeText('{{ $bankDetails->card_number }}'); copied=true; setTimeout(() => copied=false, 1500)" class="store-btn store-btn--secondary">
+                                                    <span x-show="!copied">کپی</span><span x-show="copied" x-cloak class="text-emerald-400">کپی شد</span>
+                                                </button>
+                                            </div>
+                                        @else
+                                            <p class="text-xs text-rose-400 font-bold">اطلاعات حساب بانکی ثبت نشده است؛ با پشتیبانی تماس بگیرید.</p>
+                                        @endif
+
+                                        <div class="mt-4">
+                                            <label class="block text-[10px] font-bold text-zinc-400 mb-2">آپلود فیش واریزی</label>
+                                            <input wire:model="receipt" type="file" accept="image/*" class="store-select w-full">
+                                            <div wire:loading wire:target="receipt" class="mt-2 text-[10px] text-amber-400">در حال آپلود…</div>
+                                            @if($receipt)<p class="mt-2 text-[10px] text-emerald-400 font-bold">فایل انتخاب شد.</p>@endif
+                                            @error('receipt')<p class="mt-2 text-[10px] text-rose-400">{{ $message }}</p>@enderror
+                                        </div>
+                                    </div>
+                                @endif
+
+                                <div class="mt-5 flex flex-col sm:flex-row gap-2">
+                                    <button wire:click="submitOrder" wire:loading.attr="disabled" wire:target="submitOrder,receipt" class="store-btn store-btn--primary flex-1" @disabled(auth()->user()->balance < $selectedPlanPrice && $paymentMethod === 'wallet')>
+                                        <span wire:loading.remove wire:target="submitOrder,receipt">ثبت سفارش و پرداخت</span>
+                                        <span wire:loading wire:target="submitOrder,receipt">در حال پردازش…</span>
+                                    </button>
+                                    <button wire:click="previousStep" class="store-btn store-btn--secondary">بازگشت</button>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        @if($step === 4 && $pendingOrder)
+            @include('livewire.store.bank-order-status')
+        @endif
+        @endif
+    </div>
+
+    {{-- ================= PLAN DETAILS MODAL ================= --}}
+    @if($detailPlan)
+        <div class="store-modal" role="dialog" aria-modal="true" aria-labelledby="plan-detail-title" @keydown.escape.window="$wire.closeDetails()">
+            <div class="store-modal__panel">
+                <div class="store-modal__head">
+                    <div>
+                        <span class="store-badge">
+                            <x-ui.icon :name="$detailPlan->catalog_category_icon" class="w-3 h-3" />
+                            {{ $detailPlan->catalog_category_label }}
+                        </span>
+                        <h2 id="plan-detail-title" class="mt-2 text-base font-black text-white">{{ $detailPlan->name }}</h2>
+                        <p class="mt-1 text-[11px] text-zinc-400 leading-6">خرید یک‌مرحله‌ای؛ پس از پرداخت اطلاعات اتصال در پنل کاربری ساخته می‌شود.</p>
+                    </div>
+                    <button type="button" wire:click="closeDetails" class="store-close" aria-label="بستن جزئیات">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="store-modal__body">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                            <p class="text-[10px] text-zinc-500">حجم</p>
+                            <p class="mt-1 text-sm font-bold text-white">{{ \App\Livewire\Store\Storefront::volumeLabel($detailPlan) }}</p>
+                        </div>
+                        <div class="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                            <p class="text-[10px] text-zinc-500">مدت اعتبار</p>
+                            <p class="mt-1 text-sm font-bold text-white">{{ \App\Livewire\Store\Storefront::durationLabel($detailPlan) }}</p>
+                        </div>
+                        <div class="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                            <p class="text-[10px] text-zinc-500">دستگاه هم‌زمان</p>
+                            <p class="mt-1 text-sm font-bold text-white">{{ $detailPlan->multi_login ?: 1 }} دستگاه</p>
+                        </div>
+                        <div class="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                            <p class="text-[10px] text-zinc-500">تمدید</p>
+                            <p class="mt-1 text-sm font-bold text-white">امکان تمدید از پنل</p>
                         </div>
                     </div>
 
+                    <div>
+                        <p class="text-[11px] font-bold text-zinc-300 mb-2">این پلن شامل:</p>
+                        <ul class="space-y-1.5 text-[11px] text-zinc-400">
+                            @foreach(['ایجاد خودکار سرویس پس از تأیید پرداخت', 'مدیریت و مشاهده مصرف از پنل کاربری', 'امکان تمدید و تغییر حجم', 'پشتیبانی فنی از طریق تیکت'] as $feature)
+                                <li class="flex items-center gap-2"><span class="text-emerald-400">✓</span>{{ $feature }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                        <span class="text-[11px] text-zinc-400">مبلغ قابل پرداخت</span>
+                        <span class="text-xl font-black text-white">{{ number_format((int) $detailPlan->final_sell_price) }} <span class="text-[10px] text-zinc-500 font-normal">تومان</span></span>
+                    </div>
+
+                    <button type="button" wire:click="buyFromDetails" class="store-btn store-btn--primary store-btn--block">انتخاب و ادامه خرید</button>
                 </div>
-            @endif
-
-            @if($step === 4 && $pendingOrder)
-                @include('livewire.store.bank-order-status')
-            @endif
-        @endif
-
-    </div>
+            </div>
+        </div>
+    @endif
 </div>

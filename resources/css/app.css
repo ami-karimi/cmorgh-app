@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './commerce.css';
+@import './store.css';
 @import './account-create.css';
 @import './admin-sidebar.css';
 @import './dashboard.css';

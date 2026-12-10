@@ -428,12 +428,22 @@
                     <h3 class="text-sm font-bold text-[#F8FAFC]">لینک اشتراک</h3>
                     <span class="text-[10px] text-[#94A3B8]">برای اتصال و دریافت تنظیمات سرویس</span>
                 </div>
+                @php $subscriptionLink = ($v2raySubscriptionUrl ?? null) ?: ($account->subscription_url ?? null); @endphp
                 <div class="flex items-center gap-2 bg-[#080f1d] border border-[#243247] rounded-xl p-3">
-                    <input type="text" value="{{ $account->subscription_url ?? '' }}" readonly class="flex-1 bg-transparent text-[#F8FAFC] text-xs font-mono outline-none" dir="ltr">
-                    <button onclick="navigator.clipboard.writeText('{{ $account->subscription_url }}')" class="px-4 py-1.5 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-bold transition">
+                    <input type="text" value="{{ $subscriptionLink ?? '' }}" readonly class="flex-1 bg-transparent text-[#F8FAFC] text-xs font-mono outline-none" dir="ltr">
+                    <button onclick="navigator.clipboard.writeText('{{ $subscriptionLink }}')" class="px-4 py-1.5 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-bold transition">
                         کپی
                     </button>
                 </div>
+                @if(!empty($v2raySubscriptionUrl))
+                    <a href="{{ $v2rayStatusUrl ?? '#' }}" target="_blank" rel="noopener" class="mt-2 block text-center py-2 rounded-xl bg-[#17253a] text-[#94A3B8] text-[10px] font-bold border border-[#243247] hover:text-white transition">صفحه وضعیت اشتراک</a>
+                    <div class="mt-4 flex flex-col items-center gap-2">
+                        <x-v2ray.qr :text="$v2raySubscriptionUrl" :size="160" title="اسکن با v2rayNG / Hiddify" />
+                        @if($v2rayServerName)
+                            <span class="text-[10px] text-[#94A3B8]">سرور: {{ $v2rayServerName }}</span>
+                        @endif
+                    </div>
+                @endif
             </div>
         </div>
 

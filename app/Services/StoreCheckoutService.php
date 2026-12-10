@@ -53,7 +53,7 @@ class StoreCheckoutService
             }
             if ($method === 'receipt' && !$receipt) { $this->fail('فیش واریزی الزامی است.'); }
             $order = StoreOrder::create([
-                'user_id'=>$user->id, 'agent_id'=>$sellerId, 'group_id'=>$groupId,
+                'user_id'=>$user->id, 'agent_id'=>(int) ($sellerId ?: 0), 'group_id'=>$groupId,
                 'phone'=>$user->phone, 'email'=>$user->email, 'price'=>$quote['total'],
                 'original_price'=>$quote['original'], 'discount_amount'=>$quote['discount'], 'promotion_id'=>$quote['promotion_id'],
                 'agent_costs'=>$this->snapshotAgentCosts($sellerId, Group::findOrFail($groupId)),

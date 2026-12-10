@@ -296,6 +296,14 @@ class Dashboard extends Component
                 $wgConfig = $wireguardConfigs->get($acc->id);
             }
 
+            // V2Ray: نگاشت فنی و لینک اشتراک اختصاصی آرتا
+            $isV2 = $acc->service_group === 'v2ray';
+            $v2Client = $isV2 ? $acc->v2rayClient : null;
+            $v2Subscription = $isV2 ? $acc->v2raySubscription : null;
+            $v2SubscriptionUrl = ($isV2 && $v2Subscription && $v2Subscription->enabled)
+                ? $v2Subscription->url()
+                : null;
+
             // سرعت
             $speedLimit = $acc->mikrotik_speed;
             if (empty($speedLimit) && $acc->group_id) {
@@ -317,6 +325,11 @@ class Dashboard extends Component
                 'progress_color' => $progressColor,
                 'is_wg' => $isWG,
                 'wireguard_config' => $wgConfig,
+                'is_v2ray' => $isV2,
+                'v2ray_subscription_url' => $v2SubscriptionUrl,
+                'v2ray_status_url' => $v2SubscriptionUrl && $v2Subscription ? $v2Subscription->statusUrl() : null,
+                'v2ray_server_name' => $v2Client?->server?->name,
+                'v2ray_sync_state' => $v2Client?->sync_state,
                 'speed_limit' => $speedLimit,
                 'multi_login' => $acc->multi_login ?? 1,
                 'online_count' => $acc->online_count ?? 0,

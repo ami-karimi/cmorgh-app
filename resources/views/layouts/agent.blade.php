@@ -77,6 +77,11 @@
                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"></path></svg>
                     <span class="text-sm">اکانت‌های سرویس</span>
                 </a>
+                <a wire:navigate href="{{ route('reseller.v2ray.index') }}" @click="sidebarOpen = false" class="relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-bold transition-all overflow-hidden {{ request()->routeIs('reseller.v2ray.*') ? 'bg-brand-500/10 text-brand-400' : 'text-zinc-400 hover:bg-[#111c2e] hover:text-zinc-200' }}">
+                    @if(request()->routeIs('reseller.v2ray.*')) <div class="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-brand-500 rounded-l-full shadow-[0_0_10px_rgba(59,130,246,0.8)]"></div> @endif
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    <span class="text-sm">سرویس‌های V2Ray</span>
+                </a>
                 <a wire:navigate href="{{ route('reseller.customers') }}" @click="sidebarOpen = false" class="relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-bold transition-all overflow-hidden {{ request()->routeIs('reseller.customers') ? 'bg-brand-500/10 text-brand-400' : 'text-zinc-400 hover:bg-[#111c2e] hover:text-zinc-200' }}">
                     @if(request()->routeIs('reseller.customers')) <div class="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-brand-500 rounded-l-full shadow-[0_0_10px_rgba(59,130,246,0.8)]"></div> @endif
                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
@@ -219,8 +224,8 @@
 
 <x-mobile.reseller-navigation />
 
-@livewireScripts
 <script src="{{url('js/chart.js')}}"></script>
+@livewireScripts
 
 @include('layouts.partials.ui-feedback')
 

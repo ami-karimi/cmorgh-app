@@ -5,7 +5,7 @@
     $fa = fn ($value) => str_replace(range(0, 9), $faDigits, (string) $value);
 @endphp
 @if(count($items) > 0)
-<nav class="m-bottom-nav" style="--m-nav-count: {{ count($items) }}" aria-label="{{ $navigation['label'] ?? 'ناوبری موبایل' }}" x-data>
+<nav class="m-bottom-nav" style="--m-nav-count: {{ count($items) }}" aria-label="{{ $navigation['label'] ?? 'ناوبری موبایل' }}">
     @foreach($items as $item)
         @php
             $count = (int) ($badges[$item['badge'] ?? ''] ?? 0);
@@ -27,6 +27,19 @@
                 </span>
                 <span class="m-nav-label">{{ $item['label'] }}</span>
             </a>
+        @elseif(($item['type'] ?? 'link') === 'action')
+            <button type="button"
+                    class="{{ implode(' ', $classes) }}"
+                    aria-label="{{ $label }}"
+                    aria-haspopup="dialog"
+                    aria-controls="admin-sidebar"
+                    @click="$dispatch('{{ $item['event'] }}')">
+                <span class="m-nav-icon">
+                    <x-ui.icon :name="$item['icon']" />
+                    <x-mobile.navigation-badge :count="$count" />
+                </span>
+                <span class="m-nav-label">{{ $item['label'] }}</span>
+            </button>
         @else
             <button type="button"
                     class="{{ implode(' ', $classes) }}"

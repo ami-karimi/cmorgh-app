@@ -55,6 +55,9 @@ class AccountDetails extends Component
     public $adjustValue = '';
 
     // متغیرهای شارژ و تمدید
+    /** Share links fetched on demand for a V2Ray service. */
+    public array $v2rayLinks = [];
+
     public $isRechargeModalOpen = false;
     public $recharge_group_id;
     public $pay_from_agent_wallet = false;
@@ -71,6 +74,8 @@ class AccountDetails extends Component
                 $this->configSpeedLimit[$wg->id] = $wg->config_limit ?: $baseSpeed;
             }
             $this->activeTab = 'wg_configs';
+        } elseif ($account->service_group === 'v2ray') {
+            $this->activeTab = 'v2ray';
         } else {
             $this->activeTab = 'active_sessions';
         }
@@ -442,6 +447,62 @@ class AccountDetails extends Component
         }
     }
 
+    /* ------------------------------------------------------------------ */
+    /* V2Ray (3x-ui) service tab                                          */
+    /* ------------------------------------------------------------------ */
+
+    public function syncV2ray(): void
+    {
+        $account = Accounts::findOrFail($this->accountId);
+        $mapping = $account->v2rayClient;
+
+        if (! $mapping) {
+            session()->flash('error', 'این سرویس هنوز به هیچ پنل 3x-ui متصل نیست.');
+            return;
+        }
+
+        $result = app(\App\Modules\V2ray\Services\Provisioner::class)->refresh($mapping);
+
+        session()->flash($result->ok ? 'message' : 'error', $result->ok ? 'مصرف و وضعیت از پنل به‌روزرسانی شد.' : $result->message);
+    }
+
+    public function resetV2rayUsage(): void
+    {
+        $account = Accounts::findOrFail($this->accountId);
+        $result = app(\App\Modules\V2ray\Services\Provisioner::class)->resetUsage($account);
+
+        if ($result->ok) {
+            $account->forceFill(['usage' => 0, 'upload_usage' => 0, 'download_usage' => 0])->save();
+            session()->flash('message', 'مصرف سرویس روی پنل و آرتا صفر شد.');
+        } else {
+            session()->flash('error', $result->message);
+        }
+    }
+
+    public function rotateV2rayLink(): void
+    {
+        $account = Accounts::findOrFail($this->accountId);
+        $subscription = $account->v2raySubscription;
+
+        if ($subscription) {
+            $subscription->rotate();
+            session()->flash('message', 'لینک اشتراک جدید ساخته شد و لینک قبلی باطل شد.');
+        } else {
+            \App\Modules\V2ray\Models\XuiSubscription::issue($account, auth()->id());
+            session()->flash('message', 'لینک اشتراک برای این سرویس ساخته شد.');
+        }
+    }
+
+    public function loadV2rayLinks(): void
+    {
+        $account = Accounts::findOrFail($this->accountId);
+        $this->v2rayLinks = app(\App\Modules\V2ray\Services\SubscriptionService::class)->links($account);
+
+        if ($this->v2rayLinks === []) {
+            session()->flash('error', 'لینک اتصالی از پنل دریافت نشد. ابتدا همگام‌سازی کنید.');
+        }
+    }
+
     public function updatedActiveTab()
     {
         $this->resetPage();
@@ -554,6 +615,15 @@ class AccountDetails extends Component
                 : collect();
             $server = DB::table('nas')->where('ipaddress', $data['lastServerIp'])->orWhere('l2tp_address', $data['lastServerIp'])->first();
             $data['lastServerName'] = $server->name ?? 'سرور رادیوس';
+        }
+
+        if ($account->service_group === 'v2ray') {
+            $data['v2rayClient'] = $account->v2rayClient()->with(['server', 'inbound'])->first();
+            $data['v2raySubscription'] = $account->v2raySubscription;
+            $data['v2raySubscriptionUrl'] = $account->v2raySubscription?->enabled
+                ? $account->v2raySubscription->url()
+                : null;
+            $data['v2rayLinks'] = $this->v2rayLinks;
         }
 
         return view('livewire.admin.account-details', $data);

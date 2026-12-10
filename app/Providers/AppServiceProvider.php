@@ -66,6 +66,11 @@ class AppServiceProvider extends ServiceProvider
 
         Carbon::setLocale('fa');
 
+        // Panel-wide entry point. It mirrors IsAdmin and is the ability every
+        // navigation item resolves to unless a module provides a narrower gate.
+        Gate::define('admin.access', fn (User $user) => (int) $user->is_active === 1
+            && in_array($user->role, ['admin', 'manager'], true));
+
         Gate::define('radius.view', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));
         Gate::define('radius.manage', fn (User $user) => $user->role === 'admin');
         Gate::define('radius.audit', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));

@@ -4,15 +4,18 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 class IsAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-
         $user = Auth::user();
-        if ($user && (int) $user->is_active === 1 && in_array($user->role, ['admin', 'manager'], true)) {
+
+        // One shared ability powers both the route guard and navigation
+        // visibility, so a hidden menu item can never be the only protection.
+        if ($user && Gate::forUser($user)->allows('admin.access')) {
             return $next($request);
         }
 

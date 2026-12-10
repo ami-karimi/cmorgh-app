@@ -9,6 +9,7 @@
     $first = $accounts[0] ?? null;
     $isWireguard = $first && $first['service_group'] === 'wireguard';
     $isRadius = $first && in_array($first['service_group'], ['l2tp_cisco', 'openvpn'], true);
+    $isV2ray = $first && ($first['is_v2ray'] ?? false);
 @endphp
 <div class="acct-modal" role="dialog" aria-modal="true" aria-labelledby="acct-result-title"
      x-data
@@ -55,6 +56,33 @@
                             </div>
                         </div>
                     </div>
+
+                    @if ($isV2ray)
+                        <div class="acct-copy-field">
+                            <span>سرور (V2Ray)</span>
+                            <div>
+                                <b>{{ $first['server_name'] ?: '—' }}</b>
+                                @if (!empty($first['v2ray_protocol']))
+                                    <span class="commerce-badge shrink-0" dir="ltr">{{ strtoupper($first['v2ray_protocol']) }}</span>
+                                @endif
+                            </div>
+                        </div>
+                        @if (!empty($first['subscription_url']))
+                            <div class="acct-copy-field">
+                                <span>لینک اشتراک</span>
+                                <div>
+                                    <b dir="ltr" class="text-[11px] break-all">{{ $first['subscription_url'] }}</b>
+                                    <x-account-creation.copy-button :value="$first['subscription_url']" label="لینک اشتراک" />
+                                </div>
+                            </div>
+                            <div class="flex justify-center py-3">
+                                <x-v2ray.qr :text="$first['subscription_url']" :size="176" title="اسکن با v2rayNG / Hiddify" />
+                            </div>
+                            <p class="acct-hint">این لینک را در v2rayNG یا Hiddify وارد کنید؛ محتوای اشتراک مستقیماً از پنل سرویس‌دهنده به‌روز می‌شود.</p>
+                        @else
+                            <p class="acct-hint text-rose-400">لینک اشتراک ساخته نشد؛ از صفحه سرویس، وضعیت همگام‌سازی را بررسی کنید.</p>
+                        @endif
+                    @endif
 
                     @if ($isWireguard)
                         <div class="acct-copy-field">

@@ -97,7 +97,7 @@ class AccountCreate extends Component
 
         $rules = [
             'group_id' => 'required|exists:groups,id',
-            'service_group' => 'required|in:wireguard,l2tp_cisco,openvpn',
+            'service_group' => 'required|in:wireguard,l2tp_cisco,openvpn,v2ray',
         ];
 
         $messages = [
@@ -146,6 +146,7 @@ class AccountCreate extends Component
             'wireguard' => 'CREATE_WG_ACCOUNT',
             'l2tp_cisco' => 'CREATE_OP_ACCOUNT',
             'openvpn' => 'CREATE_OP_ACCOUNT',
+            'v2ray' => 'CREATE_V2_ACCOUNT',
         ];
         $flag = $flagMap[$this->service_group] ?? null;
         if ($flag && ! (bool) setting($flag, 1)) {
