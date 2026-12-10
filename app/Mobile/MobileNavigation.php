@@ -79,13 +79,14 @@ final class MobileNavigation
             self::item('dashboard', 'داشبورد', 'home', route('admin.dashboard'), ['admin.dashboard']),
             self::item('tickets', 'تیکت‌ها', 'ticket', route('admin.support'), ['admin.support'], 'tickets'),
             self::item('create', 'ایجاد اکانت', 'plus', route('admin.accounts.create'), ['admin.accounts.create'], null, true),
-            self::item('accounts', 'اکانت‌ها', 'wifi', route('admin.accounts.list'), ['admin.accounts.list', 'admin.accounts.show', 'admin.accounts.logs']),
-            self::sheetItem('more', 'بیشتر', 'grid', 'admin-more', [
+            self::item('accounts', 'اکانت‌ها', 'wifi', route('admin.accounts.list'), ['admin.accounts.list', 'admin.accounts.show', 'admin.accounts.logs', 'admin.accounts.renew']),
+            self::actionItem('more', 'بیشتر', 'grid', 'admin-nav:open', [
                 'admin.store.*', 'admin.financial', 'admin.payment.*', 'admin.manage_charges',
                 'admin.managers.*', 'admin.users.*', 'admin.nas.*', 'admin.groups.*',
-                'admin.charge.*', 'admin.system.*', 'admin.reconciliation.*', 'admin.cleanup.*', 'admin.dns.*', 'admin.downloads',
-                'admin.tutorial', 'admin.backups', 'admin.backups.*', 'admin.announcements',
-                'admin.promotions', 'admin.settings', 'admin.notifications.*',
+                'admin.charge.*', 'admin.system.*', 'admin.reconciliation.*', 'admin.cleanup.*',
+                'admin.dns.*', 'admin.downloads', 'admin.tutorial', 'admin.backups',
+                'admin.announcements', 'admin.promotions', 'admin.settings', 'admin.notifications.*',
+                'admin.v2ray.*', 'admin.radius.*',
             ], 'attention'),
         ];
 
@@ -93,50 +94,6 @@ final class MobileNavigation
             'role' => self::ROLE_ADMIN,
             'label' => 'ناوبری مدیریت',
             'items' => $items,
-            'more' => [
-                'sheet' => 'admin-more',
-                'title' => 'همه بخش‌های مدیریت',
-                'subtitle' => 'مدیریت کاربران، مالی، زیرساخت و محتوا',
-                'profile' => self::profile(),
-                'actions' => [
-                    ['label' => 'افزایش موجودی نماینده', 'icon' => 'wallet', 'tone' => 'emerald', 'sheet' => 'agent-topup', 'primary' => true],
-                    ['label' => 'ایجاد اکانت جدید', 'icon' => 'plus', 'tone' => 'brand', 'url' => route('admin.accounts.create')],
-                ],
-                'groups' => [
-                    ['label' => 'فروش و مالی', 'items' => [
-                        ['label' => 'سفارش‌های فروشگاه', 'icon' => 'bag', 'url' => route('admin.store.orders'), 'badge' => 'orders', 'match' => ['admin.store.*']],
-                        ['label' => 'تراکنش‌های مالی', 'icon' => 'wallet', 'url' => route('admin.financial'), 'match' => ['admin.financial']],
-                        ['label' => 'تأیید پرداخت', 'icon' => 'check', 'url' => route('admin.manage_charges'), 'badge' => 'topups', 'match' => ['admin.manage_charges']],
-                        ['label' => 'روش‌های پرداخت', 'icon' => 'card', 'url' => route('admin.payment.methods'), 'match' => ['admin.payment.*']],
-                        ['label' => 'تخفیف و بونوس', 'icon' => 'gift', 'url' => route('admin.promotions'), 'match' => ['admin.promotions']],
-                    ]],
-                    ['label' => 'کاربران و اکانت‌ها', 'items' => [
-                        ['label' => 'مشتریان', 'icon' => 'users', 'url' => route('admin.users.index'), 'match' => ['admin.users.*']],
-                        ['label' => 'نمایندگان', 'icon' => 'users', 'url' => route('admin.managers.list'), 'match' => ['admin.managers.*']],
-                        ['label' => 'اکانت‌های سرویس', 'icon' => 'wifi', 'url' => route('admin.accounts.list'), 'match' => ['admin.accounts.list', 'admin.accounts.show']],
-                        ['label' => 'رخدادهای اکانت', 'icon' => 'activity', 'url' => route('admin.accounts.logs'), 'match' => ['admin.accounts.logs']],
-                    ]],
-                    ['label' => 'زیرساخت و سیستم', 'items' => [
-                        ['label' => 'مدیریت سرورها', 'icon' => 'server', 'url' => route('admin.nas.list'), 'match' => ['admin.nas.*']],
-                        ['label' => 'پلن‌ها و گروه‌ها', 'icon' => 'layers', 'url' => route('admin.groups.list'), 'match' => ['admin.groups.*']],
-                        ['label' => 'تعرفه‌های شارژ', 'icon' => 'card', 'url' => route('admin.charge.list'), 'match' => ['admin.charge.*']],
-                        ['label' => 'وضعیت سرورها', 'icon' => 'activity', 'url' => route('admin.system.monitor'), 'match' => ['admin.system.monitor']],
-                        ['label' => 'مرکز مغایرت‌ها', 'icon' => 'shield', 'url' => route('admin.reconciliation.index'), 'match' => ['admin.reconciliation.*']],
-                        ['label' => 'پاکسازی سرویس‌ها', 'icon' => 'refresh', 'url' => route('admin.cleanup.index'), 'match' => ['admin.cleanup.*']],
-                        ['label' => 'تنظیمات مغایرت‌ها', 'icon' => 'sliders', 'url' => route('admin.reconciliation.settings'), 'match' => ['admin.reconciliation.settings']],
-                        ['label' => 'زیرساخت DNS', 'icon' => 'globe', 'url' => route('admin.dns.infrastructure'), 'match' => ['admin.dns.*']],
-                        ['label' => 'پشتیبان‌گیری', 'icon' => 'download', 'url' => route('admin.backups'), 'match' => ['admin.backups', 'admin.backups.*']],
-                        ['label' => 'تنظیمات سایت', 'icon' => 'settings', 'url' => route('admin.settings'), 'match' => ['admin.settings']],
-                    ]],
-                    ['label' => 'محتوا و پشتیبانی', 'items' => [
-                        ['label' => 'مدیریت پشتیبانی', 'icon' => 'headset', 'url' => route('admin.support'), 'badge' => 'tickets', 'match' => ['admin.support']],
-                        ['label' => 'مرکز دانلود', 'icon' => 'download', 'url' => route('admin.downloads'), 'match' => ['admin.downloads']],
-                        ['label' => 'راهنماهای اتصال', 'icon' => 'book', 'url' => route('admin.tutorial'), 'match' => ['admin.tutorial']],
-                        ['label' => 'اطلاعیه‌ها', 'icon' => 'bell', 'url' => route('admin.announcements'), 'match' => ['admin.announcements']],
-                    ]],
-                ],
-                'logout' => ['label' => 'خروج از پنل مدیریت', 'route' => 'logout'],
-            ],
         ];
     }
 
@@ -256,6 +213,22 @@ final class MobileNavigation
             'label' => $label,
             'icon' => $icon,
             'sheet' => $sheet,
+            'match' => $match,
+            'badge' => $badge,
+            'center' => false,
+            'active' => self::isActive($match),
+        ];
+    }
+
+    /** @param array<int, string> $match */
+    private static function actionItem(string $id, string $label, string $icon, string $event, array $match, ?string $badge = null): array
+    {
+        return [
+            'id' => $id,
+            'type' => 'action',
+            'label' => $label,
+            'icon' => $icon,
+            'event' => $event,
             'match' => $match,
             'badge' => $badge,
             'center' => false,
