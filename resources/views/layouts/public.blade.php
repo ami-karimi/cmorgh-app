@@ -14,6 +14,7 @@
 <body class="ui-shell bg-zinc-950 text-zinc-200 antialiased selection:bg-brand-500 selection:text-white min-h-screen flex flex-col">
 
 <a href="#main-content" class="ui-skip-link">رفتن به محتوای اصلی</a>
+<x-announcements.top-bar />
 <nav class="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-xl sticky top-0 z-50 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.5)]">
     <div class="container mx-auto px-4 sm:px-6 py-4 flex justify-between items-center">
 
@@ -50,6 +51,7 @@
 </main>
 
 @include('layouts.partials.ui-feedback')
+<x-announcements.runtime />
 @livewireScripts
 </body>
 </html>

@@ -26,6 +26,7 @@
 </head>
 <body class="ui-shell flex flex-col antialiased" x-data="{ mobileMenuOpen: false }" @keydown.escape.window="mobileMenuOpen = false">
 <a href="#main-content" class="ui-skip-link">رفتن به محتوای اصلی</a>
+<x-announcements.top-bar />
 <header class="ui-header sticky top-0 z-50">
     <div class="ui-container flex h-[72px] items-center justify-between gap-3">
         <a href="{{ route('main') }}" wire:navigate aria-label="صفحه اصلی {{ $siteName }}" class="shrink-0"><x-ui.brand :name="$siteName" :logo="$siteLogo" /></a>
@@ -105,6 +106,7 @@
     </div>
 </footer>
 @include('layouts.partials.ui-feedback')
+<x-announcements.runtime />
 @livewireScripts
 </body>
 </html>

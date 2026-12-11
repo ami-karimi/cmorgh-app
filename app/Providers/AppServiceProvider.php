@@ -56,6 +56,13 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->app->singleton(\App\Services\Reconciliation\ReconciliationSettings::class);
+
+        // One audience/display resolver per request: it memoizes service and
+        // wallet lookups used by targeting and by the layout components.
+        $this->app->singleton(\App\Services\Announcements\AnnouncementAudience::class);
+        $this->app->singleton(\App\Services\Announcements\AnnouncementDisplay::class);
+        $this->app->singleton(\App\Services\Announcements\AnnouncementPresenter::class);
+        $this->app->singleton(\App\Services\Announcements\AnnouncementStateStore::class);
     }
 
     /**
@@ -75,6 +82,13 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('radius.manage', fn (User $user) => $user->role === 'admin');
         Gate::define('radius.audit', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));
         Gate::define('radius.tools', fn (User $user) => $user->role === 'admin');
+
+        // Announcement & campaign module. Managers can operate the module;
+        // raw HTML editing is an explicit admin-only capability.
+        Gate::define('announcements.manage', fn (User $user) => (int) $user->is_active === 1
+            && in_array($user->role, ['admin', 'manager'], true));
+        Gate::define('announcements.raw_html', fn (User $user) => (int) $user->is_active === 1
+            && $user->role === 'admin');
 
         // Livewire only replays a small persistent-middleware list on /livewire/update.
         Livewire::addPersistentMiddleware(\App\Http\Middleware\IsAdmin::class);

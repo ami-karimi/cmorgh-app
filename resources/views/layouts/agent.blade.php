@@ -133,6 +133,8 @@
 
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
+        <x-announcements.top-bar />
+
         <!-- Top Header -->
         <header class="h-[72px] bg-[#111c2e]/90 backdrop-blur-md border-b border-[#243247] flex items-center justify-between gap-2 px-4 lg:px-8 shrink-0 z-30">
 
@@ -228,6 +230,7 @@
 @livewireScripts
 
 @include('layouts.partials.ui-feedback')
+<x-announcements.runtime />
 
 </body>
 </html>

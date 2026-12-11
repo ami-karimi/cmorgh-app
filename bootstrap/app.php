@@ -21,6 +21,11 @@ return Application::configure(basePath: dirname(__DIR__))
         });
         $middleware->append(\App\Http\Middleware\ConvertPersianNumbers::class);
         $middleware->append(\App\Http\Middleware\CheckMaintenanceMode::class);
+        // Guest announcement state is written by the browser (localStorage
+        // mirror + cookie). It is read by the server to suppress a dismissed
+        // bar/popup on the next full page load, so it must stay unencrypted.
+        $middleware->encryptCookies(except: ['ann_gs', 'ann_guest_id']);
+
         $middleware->alias([
             'is_admin' => \App\Http\Middleware\IsAdmin::class,
             'is_reseller' => \App\Http\Middleware\IsReseller::class,

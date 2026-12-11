@@ -14,6 +14,7 @@
 <body class="ui-shell has-mobile-nav bg-zinc-50 dark:bg-[#080f1d] text-zinc-900 dark:text-zinc-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300">
 
 <a href="#main-content" class="ui-skip-link">رفتن به محتوای اصلی</a>
+<x-announcements.top-bar />
 <!-- Navigation / Header -->
 @php
     $user = auth()->user();
@@ -343,6 +344,7 @@
 <x-mobile.customer-navigation />
 
 @include('layouts.partials.ui-feedback')
+<x-announcements.runtime />
 @livewireScripts
 </body>
 </html>

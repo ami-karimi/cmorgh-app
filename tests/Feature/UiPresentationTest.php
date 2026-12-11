@@ -27,8 +27,40 @@ class UiPresentationTest extends TestCase
             $table->id();
             $table->string('title');
             $table->text('content');
-            $table->string('target');
-            $table->boolean('is_active');
+            $table->string('target')->default('all');
+            $table->boolean('is_active')->default(true);
+            $table->unsignedBigInteger('category_id')->nullable();
+            $table->string('short_description', 500)->nullable();
+            $table->string('image_path', 500)->nullable();
+            $table->string('image_alt')->nullable();
+            $table->string('image_link', 500)->nullable();
+            $table->string('banner_path', 500)->nullable();
+            $table->string('banner_alt')->nullable();
+            $table->string('banner_link', 500)->nullable();
+            $table->string('link_url', 500)->nullable();
+            $table->string('button_text', 80)->nullable();
+            $table->string('status', 20)->default('draft');
+            $table->integer('priority')->default(0);
+            $table->timestamp('published_at')->nullable();
+            $table->timestamp('starts_at')->nullable();
+            $table->timestamp('ends_at')->nullable();
+            $table->json('channels')->nullable();
+            $table->json('audience_roles')->nullable();
+            $table->json('placement_pages')->nullable();
+            $table->json('targeting')->nullable();
+            $table->json('theme')->nullable();
+            $table->json('popup_settings')->nullable();
+            $table->string('template', 40)->nullable();
+            $table->string('content_format', 20)->default('html');
+            $table->boolean('allow_raw_html')->default(false);
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->unsignedBigInteger('updated_by')->nullable();
+            $table->unsignedBigInteger('impressions_count')->default(0);
+            $table->unsignedBigInteger('unique_viewers_count')->default(0);
+            $table->unsignedBigInteger('banner_clicks_count')->default(0);
+            $table->unsignedBigInteger('cta_clicks_count')->default(0);
+            $table->unsignedBigInteger('dismissals_count')->default(0);
+            $table->unsignedBigInteger('reads_count')->default(0);
             $table->timestamps();
         });
         Schema::create('users', function (Blueprint $table) {
@@ -94,11 +126,18 @@ class UiPresentationTest extends TestCase
     {
         $this->signInAs('agent');
         foreach (range(1, 7) as $i) {
-            Announcement::create(['title' => 'اطلاعیه '.$i, 'content' => 'متن', 'target' => 'agents', 'is_active' => true]);
+            Announcement::create([
+                'title' => 'اطلاعیه '.$i,
+                'content' => 'متن',
+                'status' => 'published',
+                'audience_roles' => ['agent'],
+                'channels' => ['center', 'card'],
+                'published_at' => now()->addSeconds($i),
+            ]);
         }
-        Announcement::create(['title' => 'مخصوص مشتری', 'content' => 'متن', 'target' => 'customers', 'is_active' => true]);
-        Announcement::create(['title' => 'غیرفعال', 'content' => 'متن', 'target' => 'all', 'is_active' => false]);
-        $component = new Announcements;
+        Announcement::create(['title' => 'مخصوص مشتری', 'content' => 'متن', 'status' => 'published', 'audience_roles' => ['customer'], 'channels' => ['center']]);
+        Announcement::create(['title' => 'غیرفعال', 'content' => 'متن', 'status' => 'draft', 'audience_roles' => ['all'], 'channels' => ['center']]);
+        $component = app(Announcements::class);
         $this->assertCount(5, $component->announcements);
         $this->assertSame('اطلاعیه 7', $component->announcements->first()->title);
         $this->assertFalse($component->announcements->contains('title', 'مخصوص مشتری'));
@@ -108,14 +147,15 @@ class UiPresentationTest extends TestCase
     public function test_customer_announcements_do_not_include_agent_messages_and_escape_content(): void
     {
         $this->signInAs('customer');
-        Announcement::create(['title' => 'عمومی', 'content' => '<script>alert(1)</script>', 'target' => 'all', 'is_active' => true]);
-        Announcement::create(['title' => 'مشتری', 'content' => 'متن', 'target' => 'customers', 'is_active' => true]);
-        Announcement::create(['title' => 'نماینده', 'content' => 'متن', 'target' => 'agents', 'is_active' => true]);
-        $component = new Announcements;
+        Announcement::create(['title' => 'عمومی', 'content' => '<p><script>alert(1)</script>متن عمومی</p>', 'status' => 'published', 'audience_roles' => ['all'], 'channels' => ['center']]);
+        Announcement::create(['title' => 'مشتری', 'content' => 'متن', 'status' => 'published', 'audience_roles' => ['customer'], 'channels' => ['center']]);
+        Announcement::create(['title' => 'نماینده', 'content' => 'متن', 'status' => 'published', 'audience_roles' => ['agent'], 'channels' => ['center']]);
+        $component = app(Announcements::class);
         $this->assertCount(2, $component->announcements);
         $html = Blade::render('<x-ui.announcements />');
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
-        $this->assertStringContainsString('&lt;script&gt;', $html);
+        $this->assertStringNotContainsString('alert(1)', $html);
+        $this->assertStringContainsString('متن عمومی', $html);
     }
 
     public function test_empty_announcements_show_an_honest_empty_state(): void

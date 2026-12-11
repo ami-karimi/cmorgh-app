@@ -546,11 +546,10 @@ class Dashboard extends Component
             ->take(10)
             ->get();
 
-        // دریافت اطلاعیه‌ها
-        $announcements = Announcement::where('is_active', 1)
-            ->whereIn('target', ['all', 'customers'])
-            ->latest()
-            ->get();
+        // دریافت اطلاعیه‌ها از موتور نمایش ماژول (نقش، صفحه، هدف‌گذاری و انقضا)
+        $announcements = app(\App\Services\Announcements\AnnouncementDisplay::class)
+            ->cardItems($user)
+            ->take(3);
 
         // وضعیت شبکه
         $services = ServiceStatus::all();

@@ -15,6 +15,13 @@ Route::get('/downloads/{slug}', [\App\Http\Controllers\DownloadCenterController:
 
 Route::get('/sub/{hash}', \App\Livewire\User\PublicAccountView::class)->middleware('throttle:60,1')->name('public.account.show');
 
+// Announcement display/click telemetry. Public so guests can report the
+// login-page banner/popup they actually saw; the controller re-checks audience
+// eligibility and the stats service dedupes every event at the database level.
+Route::post('/announcements/{announcement}/event', \App\Http\Controllers\AnnouncementEventController::class)
+    ->middleware('throttle:120,1')
+    ->name('announcements.event');
+
 // V2Ray subscription content. Opaque token, public by design (client apps poll
 // it without cookies), rate limited, and proxied through the panel server-side.
 Route::get('/v2ray/sub/{token}', [\App\Modules\V2ray\Http\Controllers\SubscriptionController::class, 'show'])
@@ -87,6 +94,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/support', \App\Livewire\User\SupportCenter::class)->middleware('auth')->name('support.index');
 
+    Route::get('/announcements', \App\Livewire\Shared\AnnouncementCenter::class)->name('announcements.center');
+
 });
 
 Route::middleware(['auth', 'is_customer'])->prefix('customer')->name('customer.')->group(function () {
@@ -146,6 +155,10 @@ Route::middleware(['auth', 'is_admin'])->prefix('admin')->name('admin.')->group(
     Route::get('/managers/create',\App\Livewire\Admin\ManagerCreate::class)->name('managers.create');
     Route::get('/managers/{manager}/edit', \App\Livewire\Admin\ManagerEdit::class)->name('managers.edit');
     Route::get('/announcements', \App\Livewire\Admin\AnnouncementsManager::class)->name('announcements');
+    Route::get('/announcements/create', \App\Livewire\Admin\AnnouncementEditor::class)->name('announcements.create');
+    Route::get('/announcements/{announcement}/edit', \App\Livewire\Admin\AnnouncementEditor::class)->name('announcements.edit');
+    Route::get('/announcements/{announcement}/stats', \App\Livewire\Admin\AnnouncementStatsPage::class)->name('announcements.stats');
+    Route::post('/announcements/media', [\App\Http\Controllers\Admin\AnnouncementMediaController::class, 'store'])->name('announcements.media.store');
     Route::get('/support', \App\Livewire\Admin\SupportManager::class)->name('support');
     Route::get('/financial-transactions', \App\Livewire\Admin\AdminFinancialManager::class)->name('financial');
     Route::get('/payment-methods', \App\Livewire\Admin\AdminPaymentMethods::class)->name('payment.methods');

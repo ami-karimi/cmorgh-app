@@ -165,6 +165,9 @@ final class AdminNavigation
     public static function contextualRouteNames(): array
     {
         return [
+            'admin.announcements.create' => 'admin.announcements',
+            'admin.announcements.edit' => 'admin.announcements',
+            'admin.announcements.stats' => 'admin.announcements',
             'admin.users.show' => 'admin.users.index',
             'admin.managers.edit' => 'admin.managers.list',
             'admin.accounts.show' => 'admin.accounts.list',
@@ -273,7 +276,8 @@ final class AdminNavigation
                 'description' => 'تیکت‌ها، اطلاعیه‌ها و راهنماها',
                 'items' => [
                     self::item('support', 'پشتیبانی', 'admin.support', ['admin.support'], 'headset', ['تیکت', 'پشتیبانی', 'گفتگو'], 'tickets'),
-                    self::item('announcements', 'اطلاعیه‌ها', 'admin.announcements', ['admin.announcements'], 'bell', ['اطلاعیه', 'اعلان', 'خبر']),
+                    self::item('announcements', 'اطلاعیه‌ها و تبلیغات', 'admin.announcements', ['admin.announcements', 'admin.announcements.*'], 'bell', ['اطلاعیه', 'اعلان', 'خبر', 'بنر', 'تبلیغ', 'کمپین', 'پاپ‌آپ']),
+                    self::item('announcement-center', 'مرکز اطلاعیه‌ها', 'announcements.center', ['announcements.center'], 'activity', ['اطلاعیه', 'مرکز', 'آرشیو', 'خواندن']),
                     self::item('downloads', 'مرکز دانلود', 'admin.downloads', ['admin.downloads'], 'download', ['دانلود', 'فایل', 'اپلیکیشن']),
                     self::item('tutorials', 'راهنماهای اتصال', 'admin.tutorial', ['admin.tutorial'], 'book', ['راهنما', 'آموزش', 'اتصال']),
                 ],

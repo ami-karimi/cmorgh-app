@@ -24,22 +24,23 @@
     @if($announcements->count() > 0)
         <div class="space-y-3">
             @foreach($announcements as $ann)
-                <div x-data="{ dismissed: false }" x-show="!dismissed" class="bg-blue-50 dark:bg-blue-500/10 border border-blue-200/50 dark:border-blue-500/20 rounded-2xl p-4 flex items-start gap-4 relative">
-                    <div class="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <article class="ann-card-inline" data-ann-card data-ann-id="{{ $ann->id }}" data-ann-event-url="{{ route('announcements.event', $ann->id) }}">
+                    @if($ann->cover_url)
+                        <img src="{{ $ann->cover_url }}" alt="" class="ann-card-inline-cover" loading="lazy">
+                    @endif
+                    <div class="ann-card-inline-body">
+                        <div class="ann-center-meta">
+                            <span class="ann-category-chip" style="--ann-cat: {{ $ann->category?->color ?? '#3b82f6' }}; --ann-cat-bg: {{ $ann->category?->bg_color ?? '#3b82f614' }};"><x-ui.icon :name="$ann->category?->icon_name ?? 'bell'" />{{ $ann->category?->name ?? 'اطلاعیه' }}</span>
+                            <span class="ann-center-date">{{ \App\Support\JalaliDateTime::display($ann->published_at ?: $ann->created_at, 'Y/m/d') }}</span>
+                        </div>
+                        <h4>{{ $ann->title }}</h4>
+                        <p>{{ $ann->excerpt }}</p>
                     </div>
-                    <div class="flex-1">
-                        <h4 class="text-sm font-black text-blue-900 dark:text-blue-100">{{ $ann->title }}</h4>
-                        <p class="text-xs text-blue-800/80 dark:text-blue-200/80 mt-1 leading-relaxed">{{ $ann->content }}</p>
-                    </div>
-                    <button @click="dismissed = true" class="p-1.5 rounded-lg text-blue-400 hover:text-blue-600 dark:hover:text-blue-300 transition-colors shrink-0" title="بستن">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                </div>
+                    <a href="{{ route('announcements.center') }}" class="ann-card-inline-link" wire:navigate>خواندن اطلاعیه</a>
+                </article>
             @endforeach
         </div>
     @endif
-
     {{-- ==================== WELCOME + WALLET ==================== --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
         {{-- Welcome --}}

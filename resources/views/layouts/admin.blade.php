@@ -35,6 +35,8 @@
   @include('layouts.partials.admin.sidebar')
 <div class="admin-shell flex flex-col min-h-screen">
 
+    <x-announcements.top-bar />
+
     @include('layouts.partials.admin.header')
 
     <main id="main-content" tabindex="-1" class="ui-content flex-1 p-4 sm:p-6 lg:p-8"><div class="max-w-[1400px] mx-auto">
@@ -50,6 +52,7 @@
 <x-mobile.admin-navigation />
 
 @include('layouts.partials.ui-feedback')
+<x-announcements.runtime />
 {{-- Chart.js must load before Livewire evaluates component @script blocks. --}}
   <script src="{{ url('js/chart.js') }}"></script>
 @livewireScripts

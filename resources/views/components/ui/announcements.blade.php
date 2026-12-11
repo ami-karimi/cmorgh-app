@@ -8,14 +8,16 @@
             <span class="text-xs text-zinc-400">{{ $announcements->count() }} اطلاعیه</span>
         </div>
         <div class="max-h-80 overflow-y-auto divide-y divide-zinc-800">
-            @forelse($announcements as $announcement)
-                <article class="p-4">
-                    <h4 class="text-sm font-bold text-zinc-100">{{ $announcement->title }}</h4>
-                    <p class="text-xs text-zinc-400 mt-2 leading-7 whitespace-pre-line">{{ $announcement->content }}</p>
-                </article>
-            @empty
+            <?php if ($announcements->isEmpty()): ?>
                 <div class="p-8 text-center"><p class="text-sm text-zinc-300">اطلاعیه‌ای منتشر نشده است.</p><p class="ui-eyebrow mt-2">اطلاعیه‌های جدید در این بخش نمایش داده می‌شوند.</p></div>
-            @endforelse
+            <?php else: ?>
+                <?php foreach ($announcements as $announcement): ?>
+                    <article class="p-4">
+                        <h4 class="text-sm font-bold text-zinc-100">{{ $announcement->title }}</h4>
+                        <p class="text-xs text-zinc-400 mt-2 leading-7">{{ $announcement->excerpt }}</p>
+                    </article>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
     </section>
 </div>
