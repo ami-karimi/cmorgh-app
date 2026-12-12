@@ -654,6 +654,23 @@ class AccountLifecycleTest extends TestCase
         $this->get(route('reseller.accounts.show', $other->id))->assertForbidden();
     }
 
+    public function test_agent_customer_picker_never_lists_another_resellers_customers(): void
+    {
+        $agentA = $this->makeUser('agent');
+        $agentB = $this->makeUser('agent');
+        $myCustomer = $this->makeUser('customer', $agentA->id, ['name' => 'Pickable Own Customer']);
+        $this->makeUser('customer', $agentB->id, ['name' => 'Leaked Foreign Customer']);
+        $group = $this->makeGroup();
+        $account = $this->makeAccount($myCustomer, $group);
+        $this->actingAs($agentA);
+
+        Livewire::test(AgentAccountDetail::class, ['id' => $account->id])
+            ->call('openEditModal')
+            ->set('searchCustomer', 'Customer')
+            ->assertSee('Pickable Own Customer')
+            ->assertDontSee('Leaked Foreign Customer');
+    }
+
     public function test_customer_cannot_change_password_of_another_account(): void
     {
         $agent = $this->makeUser('agent');

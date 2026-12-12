@@ -54,9 +54,7 @@ class AccountDetail extends Component
 
         // شامل نماینده، زیرنماینده‌ها و مشتریان همان‌ها
         $this->account = Accounts::findOrFail($id);
-        if (! in_array((int) $this->account->creator, $this->allowedUserIds(), true)) {
-            abort(403, 'شما دسترسی غیرمجاز دارید. این اکانت متعلق به شبکه فروش شما نیست.');
-        }
+        app(\App\Services\Renewal\AccountAccessService::class)->assertCanManage(Auth::user(), $this->account);
 
         if ($this->account->service_group === 'wireguard') {
             $baseSpeed = $this->getAccountBaseSpeed();
@@ -299,8 +297,9 @@ class AccountDetail extends Component
         // 1. سرچ زنده مشتریان جهت انتخاب در مودال ویرایش
         $searchedCustomers = [];
         if (strlen($this->searchCustomer) >= 2) {
-            $searchedCustomers = User::where('role', 'customer')
-                ->where(function($q) {
+            $searchedCustomers = User::whereIn('id', $this->allowedUserIds())
+                ->where('role', 'customer')
+                ->where(function ($q) {
                     $q->where('name', 'like', '%' . $this->searchCustomer . '%')
                         ->orWhere('phone', 'like', '%' . $this->searchCustomer . '%');
                 })->take(7)->get();

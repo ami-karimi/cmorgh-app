@@ -7,7 +7,6 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\Accounts;
-use App\Models\User;
 use App\Services\VpnManagerService;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
@@ -101,17 +100,20 @@ class AccountManager extends Component
     }
     // -------------------------------------
 
-    private function getAllowedIds()
+    /**
+     * Accounts this reseller may see. Ownership is decided by the shared
+     * AccountAccessService scope, so the list, the KPI counters and the header
+     * search can never disagree about what belongs to whom.
+     */
+    private function scopedAccounts()
     {
-        $agent = Auth::user();
-        $directIds = User::where('creator', $agent->id)->pluck('id')->toArray();
-        $subCustomerIds = User::whereIn('creator', $directIds)->pluck('id')->toArray();
-        return array_merge([$agent->id], $directIds, $subCustomerIds);
+        return app(\App\Services\Renewal\AccountAccessService::class)
+            ->applyVisibleToReseller(Accounts::query(), Auth::user());
     }
 
     private function buildQuery()
     {
-        $query = Accounts::whereIn('creator', $this->getAllowedIds())->with(['group', 'panelUser.parentAgent'])->latest();
+        $query = $this->scopedAccounts()->with(['group', 'panelUser.parentAgent'])->latest();
 
         // 🔍 جستجو
         if (!empty($this->search)) {
@@ -150,22 +152,21 @@ class AccountManager extends Component
 
     public function render()
     {
-        $allowedIds = $this->getAllowedIds();
         $accounts = $this->buildQuery()->paginate(15);
 
         // ✅ محاسبه آمار برای KPIها
-        $totalAccounts = Accounts::whereIn('creator', $allowedIds)->count();
-        $activeAccounts = Accounts::whereIn('creator', $allowedIds)->where('is_enabled', 1)->count();
-        $onlineAccounts = Accounts::whereIn('creator', $allowedIds)->where('is_online', 1)->count();
-        $expiringAccountsCount = Accounts::whereIn('creator', $allowedIds)
+        $totalAccounts = $this->scopedAccounts()->count();
+        $activeAccounts = $this->scopedAccounts()->where('is_enabled', 1)->count();
+        $onlineAccounts = $this->scopedAccounts()->where('is_online', 1)->count();
+        $expiringAccountsCount = $this->scopedAccounts()
             ->whereNotNull('expire_date')
             ->whereBetween('expire_date', [now(), (clone now())->addDays(7)])
             ->count();
-        $expiredAccountsCount = Accounts::whereIn('creator', $allowedIds)
+        $expiredAccountsCount = $this->scopedAccounts()
             ->whereNotNull('expire_date')
             ->where('expire_date', '<', now())
             ->count();
-        $disabledAccounts = Accounts::whereIn('creator', $allowedIds)->where('is_enabled', 0)->count();
+        $disabledAccounts = $this->scopedAccounts()->where('is_enabled', 0)->count();
 
         return view('livewire.agent.account-manager', [
             'accounts' => $accounts,

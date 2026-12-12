@@ -48,15 +48,10 @@ class ServiceList extends Component
         $this->dispatch('toast', type: $ok ? 'success' : 'error', message: $ok ? 'وضعیت سرویس تغییر کرد.' : 'تغییر وضعیت روی پنل ناموفق بود.');
     }
 
-    private function networkIds(): array
-    {
-        return app(AccountAccessService::class)->resellerNetworkIds(auth()->user());
-    }
-
     private function scopedQuery()
     {
-        return Accounts::query()
-            ->whereIn('creator', $this->networkIds())
+        return app(AccountAccessService::class)
+            ->applyVisibleToReseller(Accounts::query(), auth()->user())
             ->where('service_group', 'v2ray');
     }
 

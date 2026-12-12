@@ -2,10 +2,11 @@
 
 namespace App\Livewire\Agent;
 
-use Livewire\Component;
-use App\Models\User;
 use App\Models\Accounts;
+use App\Models\User;
+use App\Services\Renewal\AccountAccessService;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Component;
 
 class GlobalSearch extends Component
 {
@@ -16,28 +17,30 @@ class GlobalSearch extends Component
         $customers = [];
         $accounts = [];
 
-        // جستجو فقط در صورتی انجام می‌شود که کاربر حداقل 2 حرف تایپ کرده باشد
-        if (strlen($this->search) >= 2) {
-            $agent = Auth::user();
+        $agent = Auth::user();
 
-            // ۱. پیدا کردن آیدی تمام زیرمجموعه‌ها (برای امنیت جستجو)
-            $directIds = User::where('creator', $agent->id)->pluck('id')->toArray();
-            $subCustomerIds = User::whereIn('creator', $directIds)->pluck('id')->toArray();
-            $allowedIds = array_merge([$agent->id], $directIds, $subCustomerIds);
+        // Only reseller accounts own this header search. Anything else (a customer
+        // or a guest reaching a reseller layout) gets an empty result set.
+        if ($agent && in_array($agent->role, ['agent', 'sub_agent'], true) && mb_strlen(trim($this->search)) >= 2) {
+            $access = app(AccountAccessService::class);
+            $networkIds = $access->resellerNetworkIds($agent);
+            $term = '%' . trim($this->search) . '%';
 
-            // ۲. جستجو در مشتریان
-            $customers = User::whereIn('creator', [$agent->id, ...$directIds])
-                ->where(function ($q) {
-                    $q->where('name', 'like', '%' . $this->search . '%')
-                        ->orWhere('phone', 'like', '%' . $this->search . '%')
-                        ->orWhere('email', 'like', '%' . $this->search . '%');
+            // ۱. مشتریان شبکه فروش همین نماینده (خود نماینده در این لیست نمی‌آید)
+            $customers = User::query()
+                ->whereIn('id', $networkIds)
+                ->whereKeyNot($agent->id)
+                ->where(function ($q) use ($term) {
+                    $q->where('name', 'like', $term)
+                        ->orWhere('phone', 'like', $term)
+                        ->orWhere('email', 'like', $term);
                 })
                 ->take(5) // نمایش حداکثر ۵ نتیجه
                 ->get();
 
-            // ۳. جستجو در اکانت‌های VPN
-            $accounts = Accounts::whereIn('creator', $allowedIds)
-                ->where('username', 'like', '%' . $this->search . '%')
+            // ۲. اکانت‌های VPN متعلق به شبکه فروش (بر اساس فروشنده و مشتری متصل)
+            $accounts = $access->applyVisibleToReseller(Accounts::query(), $agent)
+                ->where('username', 'like', $term)
                 ->take(5)
                 ->get();
         }

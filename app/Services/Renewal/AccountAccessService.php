@@ -5,6 +5,7 @@ namespace App\Services\Renewal;
 use App\Models\Accounts;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class AccountAccessService
@@ -40,7 +41,10 @@ class AccountAccessService
         }
 
         if ($this->isReseller($actor)) {
-            return in_array((int) $account->creator, $this->resellerNetworkIds($actor), true);
+            // Managing follows visibility: the seller field alone is not enough,
+            // because a service can be attached to a customer who has since been
+            // moved to another reseller.
+            return $this->applyVisibleToReseller(Accounts::query()->whereKey($account->id), $actor)->exists();
         }
 
         if ($this->isCustomer($actor)) {
@@ -71,6 +75,32 @@ class AccountAccessService
             : [];
 
         return array_values(array_unique(array_merge([(int) $agent->id], $direct, $second)));
+    }
+
+    /**
+     * Restrict an accounts query to the rows a reseller is allowed to see.
+     *
+     * Two ways an account belongs to a reseller's panel:
+     *  - it is attached to one of their own customers (the authoritative link
+     *    used by the customer panel through \App\Models\Accounts::users()), or
+     *  - it was created by someone in their network and is not attached to a
+     *    customer from another reseller.
+     *
+     * The second clause deliberately excludes accounts created by this network
+     * whose attached customer has been moved to another reseller: ownership
+     * follows the customer, so the old reseller must stop seeing the service.
+     */
+    public function applyVisibleToReseller(Builder $query, User $agent): Builder
+    {
+        $ids = $this->resellerNetworkIds($agent);
+
+        return $query->where(function (Builder $outer) use ($ids) {
+            $outer->whereHas('users', fn (Builder $users) => $users->whereIn('users.id', $ids))
+                ->orWhere(function (Builder $inner) use ($ids) {
+                    $inner->whereIn('creator', $ids)
+                        ->whereDoesntHave('users', fn (Builder $users) => $users->whereNotIn('users.id', $ids));
+                });
+        });
     }
 
     /** The seller whose price list applies to a customer account. */
