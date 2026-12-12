@@ -83,6 +83,15 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('radius.audit', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));
         Gate::define('radius.tools', fn (User $user) => $user->role === 'admin');
 
+        // Account management module. Managers may read, filter, export and run
+        // every non-destructive batch; permanent deletion stays admin-only.
+        Gate::define('accounts.manage', fn (User $user) => (int) $user->is_active === 1
+            && in_array($user->role, ['admin', 'manager'], true));
+        Gate::define('accounts.export', fn (User $user) => (int) $user->is_active === 1
+            && in_array($user->role, ['admin', 'manager'], true));
+        Gate::define('accounts.bulk.delete', fn (User $user) => (int) $user->is_active === 1
+            && $user->role === 'admin');
+
         // Announcement & campaign module. Managers can operate the module;
         // raw HTML editing is an explicit admin-only capability.
         Gate::define('announcements.manage', fn (User $user) => (int) $user->is_active === 1

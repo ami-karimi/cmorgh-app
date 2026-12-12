@@ -100,6 +100,13 @@ class AccountLifecycleTest extends TestCase
             $t->string('default_password')->nullable();
             $t->string('telegram_id')->nullable();
             $t->string('remember_token', 100)->nullable();
+            // Columns added by the reconciliation/account-management migrations.
+            $t->timestamp('disabled_at')->nullable();
+            $t->timestamp('quota_exhausted_at')->nullable();
+            $t->timestamp('archived_at')->nullable();
+            $t->timestamp('deleted_at')->nullable();
+            $t->text('admin_note')->nullable();
+            $t->json('admin_tags')->nullable();
             $t->timestamps();
         });
 

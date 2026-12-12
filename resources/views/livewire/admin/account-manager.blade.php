@@ -1,445 +1,737 @@
-<div wire:key="account-manager-wrapper">
+@php
+    use App\Models\AccountBulkOperation;
+    use App\Models\Group;
+    use App\Services\Accounts\AccountFilters;
+    use App\Support\PersianNumber;
 
+    $statusMeta = function ($account): array {
+        if ($account->archived_at) return ['آرشیو', 'bg-sky-500/10 text-sky-300 border-sky-500/20'];
+        if ($account->deleted_at) return ['حذف‌شده', 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20'];
+        if ($account->expire_date && $account->expire_date->isPast()) return ['منقضی‌شده', 'bg-rose-500/10 text-rose-300 border-rose-500/20'];
+        if ((int) $account->is_enabled !== 1) return ['غیرفعال', 'bg-zinc-500/10 text-zinc-300 border-zinc-500/20'];
+        if ((int) $account->max_usage > 0 && (int) $account->usage >= (int) $account->max_usage) return ['حجم تمام', 'bg-amber-500/10 text-amber-300 border-amber-500/20'];
+        return ['فعال', 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'];
+    };
+    $protocol = fn ($account) => AccountFilters::PROTOCOLS[Group::normalizeServiceGroup((string) $account->service_group)] ?? (string) $account->service_group;
+    $protocolTone = fn ($account) => match (Group::normalizeServiceGroup((string) $account->service_group)) {
+        'wireguard' => 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20',
+        'v2ray' => 'bg-violet-500/10 text-violet-300 border-violet-500/20',
+        'openvpn' => 'bg-orange-500/10 text-orange-300 border-orange-500/20',
+        default => 'bg-blue-500/10 text-blue-300 border-blue-500/20',
+    };
+    $serverName = fn ($account) => $account->wgServer?->name ?? ($hasV2ray ?? false ? $account->v2rayClient?->server?->name : null);
+    $pctTone = fn ($pct) => $pct >= 100 ? 'bg-rose-500' : ($pct >= 90 ? 'bg-orange-500' : ($pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'));
+    $jalali = fn ($date) => $date ? \Morilog\Jalali\Jalalian::fromCarbon($date)->format('Y/m/d') : '—';
+@endphp
 
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-            <h1 class="text-2xl font-black text-white tracking-wide">مدیریت اکانت‌های کاربران</h1>
-            <p class="text-xs text-zinc-500 mt-1">مدیریت اتصالات، ترافیک، فیلترهای پیشرفته و عملیات گروهی</p>
+<div class="space-y-4" x-data="{ showCardSettings: false }">
+
+    {{-- Header ---------------------------------------------------------- --}}
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="min-w-0">
+            <h1 class="text-xl sm:text-2xl font-black text-white tracking-tight">مدیریت اکانت‌ها</h1>
+            <p class="text-[11px] sm:text-xs text-zinc-500 mt-1">
+                {{ PersianNumber::format($counts['total']) }} اکانت در محدوده فعلی • جستجو، فیلتر، عملیات گروهی و خروجی
+            </p>
         </div>
-        <a href="{{route('admin.accounts.create')}}" wire:navigate class="px-5 py-3 bg-gradient-to-r from-brand-600 to-brand-600 hover:from-brand-500 text-white font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-            صدور اکانت جدید
-        </a>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('admin.accounts.create') }}" wire:navigate
+               class="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-black rounded-xl shadow-lg shadow-brand-600/20 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                صدور اکانت
+            </a>
+            <button type="button" wire:click="exportCsv" wire:loading.attr="disabled"
+                    class="inline-flex items-center gap-2 px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-bold rounded-xl">
+                <span wire:loading.remove wire:target="exportCsv">خروجی CSV</span>
+                <span wire:loading wire:target="exportCsv">آماده‌سازی…</span>
+            </button>
+            <button type="button" wire:click="$set('showSavedViews', true)"
+                    class="px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-bold rounded-xl">
+                نماهای ذخیره‌شده
+            </button>
+            <button type="button" wire:click="$set('showHistory', true)"
+                    class="px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-bold rounded-xl">
+                تاریخچه عملیات
+            </button>
+            <button type="button" wire:click="$set('showColumns', true)"
+                    class="px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-bold rounded-xl"
+                    aria-label="تنظیمات نمایش جدول">
+                ستون‌ها
+            </button>
+        </div>
     </div>
 
-    @if (session()->has('message'))
-        <div class="p-4 mb-6 text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl font-medium">{{ session('message') }}</div>
+    @if($flashMessage !== '')
+        <div class="flex items-start justify-between gap-3 p-3.5 rounded-xl border text-xs font-bold
+            {{ $flashType === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-300' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300' }}">
+            <span>{{ $flashMessage }}</span>
+            <button type="button" wire:click="dismissFlash" class="opacity-70 hover:opacity-100" aria-label="بستن">×</button>
+        </div>
     @endif
-    @if (session()->has('error'))
-        <div class="p-4 mb-6 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl font-medium">{{ session('error') }}</div>
-    @endif
 
-    <div class="mb-6" wire:key="tools-section">
+    {{-- Stat cards ------------------------------------------------------ --}}
+    <div class="flex items-center justify-between gap-2">
+        <p class="text-[10px] font-black text-zinc-600 uppercase tracking-widest">آمار واقعی (تمام رکوردهای فیلترشده)</p>
+        <div class="relative" x-data="{ open: false }" @click.away="open = false">
+            <button type="button" @click="open = !open" class="text-[10px] font-bold text-zinc-500 hover:text-zinc-300 px-2 py-1 rounded-lg hover:bg-zinc-900">نمایش کارت‌ها</button>
+            <div x-show="open" x-cloak class="absolute left-0 mt-1 w-44 bg-[#0b1220] border border-zinc-800 rounded-xl shadow-2xl z-40 p-1">
+                @foreach($counts as $key => $value)
+                    <button type="button" wire:click="toggleCard('{{ $key }}')" class="w-full text-right px-3 py-1.5 text-[11px] rounded-lg hover:bg-zinc-900 {{ in_array($key, $hiddenCards, true) ? 'text-zinc-600 line-through' : 'text-zinc-300' }}">
+                        {{ ['total' => 'کل', 'active' => 'فعال', 'disabled' => 'غیرفعال', 'expired' => 'منقضی', 'quota' => 'حجم تمام', 'review' => 'نیازمند بررسی', 'archived' => 'آرشیو'][$key] ?? $key }}
+                    </button>
+                @endforeach
+            </div>
+        </div>
+    </div>
 
-        @if(count($selectedAccounts) == 0)
-            <div wire:key="filters-box" x-data="{ showAdvanced: false }" class="bg-zinc-900/40 border border-zinc-800/80 p-4 md:p-5 rounded-2xl shadow-sm transition-all">
-                <div class="flex flex-col md:flex-row gap-3">
-                    <div class="flex-1 relative">
-                        <input wire:model.live.debounce.300ms="search" type="text" class="w-full bg-zinc-950 border border-zinc-800 text-white text-sm rounded-xl pr-11 p-3.5 focus:ring-1 focus:ring-brand-500 placeholder-zinc-600" placeholder="جستجو (یوزرنیم، نام، موبایل)...">
-                        <div class="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none text-zinc-500">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                        </div>
-                    </div>
-
-                    <div class="flex gap-3 w-full md:w-auto">
-                        <select wire:model.live="filterStatus" class="flex-1 md:w-48 bg-zinc-950 border border-zinc-800 text-zinc-300 text-sm rounded-xl p-3.5 focus:ring-1 focus:ring-brand-500 cursor-pointer">
-                            <option value="">همه وضعیت‌ها</option>
-                            <option value="online">آنلاین‌ها</option>
-                            <option value="offline">آفلاین‌ها</option>
-                            <option value="enabled">فعال‌ها</option>
-                            <option value="disabled">مسدودها</option>
-                            <option value="expired">منقضی‌شده‌ها</option>
-                        </select>
-                        <button @click="showAdvanced = !showAdvanced" class="md:hidden flex items-center justify-center p-3.5 bg-zinc-800 border border-zinc-700 text-brand-500 rounded-xl hover:bg-zinc-700">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
-                        </button>
-                    </div>
-                </div>
-
-                <div :class="showAdvanced ? 'grid' : 'hidden md:grid'" class="grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-4 pt-4 border-t border-zinc-800/50">
-                    <select wire:model.live="filterGroup" class="bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs rounded-xl p-3 focus:ring-1 focus:ring-brand-500">
-                        <option value="">گروه کاربری...</option>
-                        @foreach($groups as $grp) <option value="{{ $grp->id }}" wire:key="f-grp-{{ $grp->id }}">{{ $grp->name }}</option> @endforeach
-                    </select>
-
-                    <div x-data="{
-    open: false,
-    search: '',
-    selectedName: 'سازنده / نماینده...',
-    // لود کردن نام و آیدی نمایندگان در جاوااسکریپت برای سرچ فوق‌سریع
-    options: [
-        @foreach($creators as $creator)
-                        { id: '{{ $creator->id }}', name: '{{ addslashes($creator->name) }}' },
+    <div class="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2.5 overflow-x-auto pb-1 snap-x">
+        @foreach($cards as $card)
+            @php
+                $active = match ($card['key']) {
+                    'total' => ($filters['status'] ?? '') === '' && ($filters['customer_link'] ?? '') === '',
+                    'unlinked' => ($filters['customer_link'] ?? '') === 'unlinked',
+                    default => ($filters['status'] ?? '') === $card['key'],
+                };
+                $tones = [
+                    'brand' => 'text-brand-300 border-brand-500/30 bg-brand-500/5',
+                    'emerald' => 'text-emerald-300 border-emerald-500/20 bg-emerald-500/5',
+                    'zinc' => 'text-zinc-300 border-zinc-700 bg-zinc-800/30',
+                    'rose' => 'text-rose-300 border-rose-500/20 bg-rose-500/5',
+                    'amber' => 'text-amber-300 border-amber-500/20 bg-amber-500/5',
+                    'fuchsia' => 'text-fuchsia-300 border-fuchsia-500/20 bg-fuchsia-500/5',
+                    'sky' => 'text-sky-300 border-sky-500/20 bg-sky-500/5',
+                    'cyan' => 'text-cyan-300 border-cyan-500/20 bg-cyan-500/5',
+                ];
+            @endphp
+            <button type="button" wire:click="applyCardFilter('{{ $card['key'] }}')"
+                    class="snap-start shrink-0 w-[132px] sm:w-auto sm:flex-1 text-right rounded-2xl border p-3 transition
+                    {{ $tones[$card['tone']] ?? $tones['zinc'] }} {{ $active ? 'ring-2 ring-brand-500/50 border-brand-500/40' : 'hover:border-zinc-600' }}">
+                <p class="text-[10px] font-bold opacity-80">{{ $card['label'] }}</p>
+                <p class="text-lg font-black text-white mt-1 font-mono-digit">{{ PersianNumber::format($card['value']) }}</p>
+            </button>
         @endforeach
-                        ],
-                        get filteredOptions() {
-                            if (this.search === '') return this.options;
-                            return this.options.filter(i => i.name.toLowerCase().includes(this.search.toLowerCase()));
-                        },
-                        selectOption(id, name) {
-                            this.selectedName = name;
-                            this.open = false;
-                            // وقتی کاربر کلیک کرد، فقط آیدی به بک‌اند ارسال می‌شود
-                            $wire.set('filterCreator', id);
-                        }
-                    }" class="relative w-full md:w-48" wire:ignore>
+    </div>
 
-                        <button @click="open = !open" type="button" class="w-full bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs rounded-xl p-3 flex justify-between items-center focus:ring-1 focus:ring-brand-500 transition-colors">
-                            <span x-text="selectedName" class="truncate"></span>
-                            <svg class="w-4 h-4 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </button>
-
-                        <div x-show="open" @click.away="open = false" x-transition.opacity.duration.200ms class="absolute z-50 w-full mt-2 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden" style="display: none;">
-
-                            <div class="p-2 border-b border-zinc-700 bg-zinc-900/90 backdrop-blur sticky top-0">
-                                <input x-model="search" type="text" class="w-full bg-zinc-950 border border-zinc-800 text-white text-xs rounded-lg p-2.5 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 placeholder-zinc-600" placeholder="جستجوی نام نماینده...">
-                            </div>
-
-                            <div class="overflow-y-auto p-1 scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent" style="max-height: 220px;">
-
-                                <div @click="selectOption('', 'همه نمایندگان...')" class="px-3 py-2.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white rounded-lg cursor-pointer transition-colors mb-1">
-                                    همه نمایندگان...
-                                </div>
-
-                                <template x-for="option in filteredOptions" :key="option.id">
-                                    <div @click="selectOption(option.id, option.name)" class="px-3 py-2.5 text-xs text-zinc-300 hover:bg-brand-500/10 hover:text-brand-400 rounded-lg cursor-pointer transition-colors flex items-center gap-2">
-                                        <svg class="w-3.5 h-3.5 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                                        <span x-text="option.name"></span>
-                                    </div>
-                                </template>
-
-                                <div x-show="filteredOptions.length === 0" class="px-3 py-4 text-center text-xs text-zinc-500 font-bold">
-                                    نماینده‌ای یافت نشد!
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-
-                    <div wire:ignore x-data x-init="
-    $($refs.dateFrom).persianDatepicker({
-        format: 'YYYY/MM/DD',
-        initialValue: false,
-        autoClose: true,
-        persianDigit: false,
-        cssClass: 'persian-datepicker-cheetah',
-        onSelect: function(unix){
-            $wire.set('filterDateFrom', $refs.dateFrom.value);
-        }
-    });
-">
-                        <input x-ref="dateFrom" type="text" readonly placeholder="ثبت از تاریخ" class="w-full bg-zinc-950 border border-zinc-800 text-zinc-300 text-xs rounded-xl p-3 focus:ring-1 focus:ring-brand-500 font-mono text-center cursor-pointer">
-                    </div>
-
-
-                    <div wire:ignore x-data x-init="
-    $($refs.dateTo).persianDatepicker({
-        format: 'YYYY/MM/DD',
-        initialValue: false,
-        autoClose: true,
-        persianDigit: false,
-        cssClass: 'persian-datepicker-cheetah',
-        onSelect: function(unix){
-            $wire.set('filterDateTo', $refs.dateTo.value);
-        }
-    });
-">
-                        <input x-ref="dateTo" type="text" readonly placeholder="ثبت تا تاریخ" class="w-full bg-zinc-950 border border-zinc-800 text-zinc-300 text-xs rounded-xl p-3 focus:ring-1 focus:ring-brand-500 font-mono text-center cursor-pointer">
-                    </div>
-
-                    <select wire:model.live="perPage" class="bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs rounded-xl p-3 focus:ring-1 focus:ring-brand-500 font-mono">
-                        <option value="10">10 رکورد در صفحه</option>
-                        <option value="25">25 رکورد در صفحه</option>
-                        <option value="50">50 رکورد در صفحه</option>
-                        <option value="100">100 رکورد در صفحه</option>
-                    </select>
+    {{-- Toolbar --------------------------------------------------------- --}}
+    <div class="bg-[#0b1220] border border-zinc-800 rounded-2xl p-3 sm:p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="flex-1 relative">
+                <input type="search" wire:model.live.debounce.400ms="search" wire:keydown.enter="$refresh"
+                       placeholder="نام کاربری، نام مشتری، موبایل، ایمیل، شناسه، نماینده یا سرور…"
+                       class="w-full bg-zinc-950 border border-zinc-800 text-sm text-zinc-100 rounded-xl pr-11 pl-3 py-3 focus:outline-none focus:ring-1 focus:ring-brand-500 placeholder:text-zinc-600">
+                <div class="absolute inset-y-0 right-0 flex items-center pr-4 text-zinc-500 pointer-events-none">
+                    <svg wire:loading.remove wire:target="search" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <svg wire:loading wire:target="search" class="w-4 h-4 animate-spin text-brand-500" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
                 </div>
             </div>
 
-        @else
-            <div wire:key="bulk-actions-box" class="bg-brand-500/10 border border-brand-500/30 p-4 md:p-5 rounded-2xl shadow-[0_0_20px_rgba(59,130,246,0.15)] flex flex-col lg:flex-row items-center gap-4 transition-all">
+            <button type="button" wire:click="openFilters"
+                    class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border text-xs font-black transition
+                    {{ $activeFilterCount > 0 ? 'bg-brand-500/10 border-brand-500/40 text-brand-300' : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                فیلترها
+                @if($activeFilterCount > 0)
+                    <span class="px-1.5 py-0.5 rounded-md bg-brand-500 text-white text-[9px] font-black">{{ PersianNumber::format($activeFilterCount) }}</span>
+                @endif
+            </button>
 
-                <div class="flex items-center gap-3 w-full lg:w-auto px-4 py-3 lg:py-2 bg-brand-500/20 text-brand-400 rounded-xl text-sm font-black justify-center border border-brand-500/20">
-                    <span class="w-2.5 h-2.5 rounded-full bg-brand-500 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]"></span>
-                    {{ count($selectedAccounts) }} کاربر انتخاب شده
-                </div>
+            <select wire:model.live="perPage" class="bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 rounded-xl px-3 py-3" aria-label="تعداد رکورد در هر صفحه">
+                @foreach([10, 25, 50, 100, 200] as $size)
+                    <option value="{{ $size }}">{{ PersianNumber::format($size) }} در صفحه</option>
+                @endforeach
+            </select>
+        </div>
 
-                <div class="flex-1 w-full flex flex-col md:flex-row items-center gap-3">
-                    <select wire:model.live="bulkAction" class="w-full md:w-64 bg-zinc-950 border border-brand-500/40 text-white text-sm rounded-xl p-3.5 md:p-3 focus:ring-1 focus:ring-brand-500 cursor-pointer shadow-inner">
-                        <option value="">انتخاب عملیات گروهی...</option>
-                        <option value="enable">فعال‌سازی حساب‌ها</option>
-                        <option value="disable">مسدود / غیرفعال‌سازی</option>
-                        <option value="recharge">شارژ مجدد و صفر کردن مصرف</option>
-                        <option value="add_days">افزودن روز (تمدید زمانی)</option>
-                        <option value="reduce_days">کسر روز (کاهش زمانی)</option>
-                        <option value="add_volume">افزودن حجم (ترافیک اضافه)</option>
-                        <option value="reduce_volume">کسر حجم (کاهش ترافیک)</option>
-                        <option value="change_group">تغییر گروه کاربری</option>
-                        <option value="change_creator">تغییر سازنده / نماینده</option>
-                        <option value="set_expire">تنظیم تاریخ انقضای دستی</option>
-                        <option value="delete">حذف کامل حساب‌ها</option>
-                    </select>
-
-                    <div class="flex-1 w-full" wire:key="dynamic-bulk-inputs">
-                        @if($bulkAction === 'change_group')
-                            <select wire:model="bulkGroupId" wire:key="in-grp" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 animate-fade-in">
-                                <option value="">انتخاب گروه جدید...</option>
-                                @foreach($groups as $grp) <option value="{{ $grp->id }}" wire:key="o-grp-{{ $grp->id }}">{{ $grp->name }}</option> @endforeach
-                            </select>
-                        @elseif($bulkAction === 'change_creator')
-                            <select wire:model="bulkCreatorId" wire:key="in-crt" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 animate-fade-in">
-                                <option value="">انتخاب نماینده جدید...</option>
-                                @foreach($creators as $creator) <option value="{{ $creator->id }}" wire:key="o-crt-{{ $creator->id }}">{{ $creator->name }}</option> @endforeach
-                            </select>
-                        @elseif($bulkAction === 'set_expire')
-                            <input wire:model="bulkExpireDate" wire:key="in-exp" type="date" dir="ltr" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 font-mono animate-fade-in">
-                        @elseif($bulkAction === 'add_days')
-                            <input wire:model="bulkAddDays" wire:key="in-add-d" type="number" dir="ltr" placeholder="مثلاً: 30 (روز)" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 font-mono animate-fade-in">
-                        @elseif($bulkAction === 'reduce_days')
-                            <input wire:model="bulkReduceDays" wire:key="in-red-d" type="number" dir="ltr" placeholder="مثلاً: 7 (روز)" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 font-mono animate-fade-in">
-                        @elseif($bulkAction === 'add_volume')
-                            <input wire:model="bulkAddVolume" wire:key="in-add-v" type="number" step="0.1" dir="ltr" placeholder="حجم اضافه (GB)" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 font-mono animate-fade-in">
-                        @elseif($bulkAction === 'reduce_volume')
-                            <input wire:model="bulkReduceVolume" wire:key="in-red-v" type="number" step="0.1" dir="ltr" placeholder="حجم کسر (GB)" class="w-full md:w-64 bg-zinc-900 border border-zinc-700 text-white text-sm rounded-xl p-3.5 md:p-3 font-mono animate-fade-in">
-                        @endif
-                    </div>
-
-                    <div class="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-end mt-2 lg:mt-0">
-                        <button wire:click="$set('selectedAccounts', [])" class="px-4 py-2 text-zinc-400 hover:text-white text-xs transition underline whitespace-nowrap">انصراف و لغو</button>
-                        @if($bulkAction)
-                            <button wire:click="executeBulkAction" onclick="confirm('آیا از اعمال این تغییرات گروهی مطمئن هستید؟') || event.stopImmediatePropagation()" class="flex-1 lg:flex-none px-6 py-3.5 md:py-3 bg-gradient-to-r from-brand-600 to-brand-600 hover:from-brand-500 text-white font-bold text-sm rounded-xl shadow-lg transition-all whitespace-nowrap">
-                                اجرای تغییرات
-                            </button>
-                        @endif
-                    </div>
-                </div>
+        @if($chips !== [])
+            <div class="flex flex-wrap items-center gap-1.5">
+                @foreach($chips as $chip)
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
+                        {{ $chip['label'] }}
+                        <button type="button" wire:click="removeChip('{{ $chip['key'] }}', {{ $chip['index'] === null ? 'null' : $chip['index'] }})" class="text-zinc-500 hover:text-rose-400" aria-label="حذف فیلتر">×</button>
+                    </span>
+                @endforeach
+                <button type="button" wire:click="clearFilters" class="text-[10px] font-black text-rose-400 hover:text-rose-300 px-2">پاک کردن همه</button>
             </div>
         @endif
     </div>
 
-    <div class="bg-zinc-900/40 border border-zinc-800/80 rounded-2xl overflow-hidden shadow-2xl relative" wire:key="accounts-table-container">
-        <div class="overflow-x-auto">
-            <table class="w-full text-right text-xs">
-                <thead class="bg-zinc-950/80 text-zinc-400 font-bold border-b border-zinc-800/80">
-                <tr>
-                    <th class="p-4 w-10 text-center">
-                        <input type="checkbox" wire:model.live="selectAll" class="rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500 w-4 h-4 cursor-pointer">
-                    </th>
-                    <th class="p-4 pl-2">مشخصات کاربر</th>
-                    <th class="p-4 w-48">مصرف ترافیک</th>
-                    <th class="p-4">اعتبار و انقضا</th>
-                    <th class="p-4">سرویس / سازنده</th>
-                    <th class="p-4 text-center">وضعیت</th>
-                    <th class="p-4 text-center">عملیات</th>
-                </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-800/50 text-zinc-300">
-                @forelse($accounts as $acc)
-                    <tr wire:key="acc-row-{{ $acc->id }}" class="hover:bg-zinc-800/30 transition-colors {{ in_array($acc->id, $selectedAccounts) ? 'bg-brand-500/5' : '' }}">
+    {{-- Quick status tabs: the most used filter in one click ---------------- --}}
+    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+        @php
+            $statusTabs = [
+                ['key' => 'total', 'label' => 'همه', 'count' => $counts['total']],
+                ['key' => 'active', 'label' => 'فعال', 'count' => $counts['active']],
+                ['key' => 'disabled', 'label' => 'غیرفعال', 'count' => $counts['disabled']],
+                ['key' => 'expired', 'label' => 'منقضی', 'count' => $counts['expired']],
+                ['key' => 'quota', 'label' => 'حجم تمام', 'count' => $counts['quota']],
+                ['key' => 'review', 'label' => 'نیازمند بررسی', 'count' => $counts['review']],
+                ['key' => 'archived', 'label' => 'آرشیو', 'count' => $counts['archived']],
+            ];
+        @endphp
 
-                        <td class="p-4 text-center">
-                            <input type="checkbox" wire:key="chk-{{ $acc->id }}" wire:model.live="selectedAccounts" value="{{ (string)$acc->id }}" class="rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500 w-4 h-4 cursor-pointer">
-                        </td>
+        @foreach($statusTabs as $tab)
+            @php
+                $isActiveTab = ($filters['status'] ?? '') === ($tab['key'] === 'total' ? '' : $tab['key']);
+            @endphp
+            <button type="button" wire:click="applyCardFilter('{{ $tab['key'] }}')"
+                    aria-pressed="{{ $isActiveTab ? 'true' : 'false' }}"
+                    class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition
+                    {{ $isActiveTab ? 'bg-brand-500/10 border-brand-500/40 text-brand-200' : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700' }}">
+                {{ $tab['label'] }}
+                <span class="font-mono-digit text-[10px] {{ $isActiveTab ? 'text-brand-300' : 'text-zinc-600' }}">{{ \App\Support\PersianNumber::format($tab['count']) }}</span>
+            </button>
+        @endforeach
+    </div>
 
-                        <td class="p-4 pl-2">
-                            <div class="flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-brand-500 font-bold uppercase shadow-sm">
-                                    {{ substr($acc->username, 0, 2) }}
-                                </div>
-                                <div>
-                                    <div class="flex items-center gap-2 mb-0.5">
-                                        <a href="{{ route('admin.accounts.show', $acc->id) }}"
-                                           wire:navigate
-                                           class="font-bold text-white text-sm tracking-wide hover:text-brand-500 transition-colors duration-150"
-                                           dir="ltr">
-                                            {{ $acc->username }}
-                                        </a>
+    {{-- Table (desktop) -------------------------------------------------- --}}
+    <div class="hidden md:block bg-[#0b1220] border border-zinc-800 rounded-2xl overflow-hidden relative">
+        <div wire:loading.flex wire:target="search,filters,sort,direction,perPage,applyFilters,clearFilters" class="absolute inset-0 z-20 bg-[#0b1220]/70 backdrop-blur-[1px] items-start justify-center pt-10">
+            <span class="text-[11px] font-bold text-zinc-400">به‌روزرسانی…</span>
+        </div>
 
-                                        @if($acc->is_online)
-                                            <span class="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold flex items-center gap-1">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> آنلاین
-    </span>
-                                        @else
-                                            <span class="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-500 border border-zinc-700 text-[9px] font-bold">آفلاین</span>
-                                        @endif
-                                    </div>
-                                    @if($acc->name)
-                                        <span class="text-[10px] text-ray-gray/80 font-bold block mb-0.5">{{ $acc->name }}</span>
-                                    @endif
-                                    <span class="text-[10px] text-zinc-500 flex items-center gap-1 font-mono" title="نماینده بالادستی">
-    <svg class="w-3 h-3 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 01-2-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 01-2-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
-    </svg>
-@if($acc->creatorUser && $acc->creatorUser->parentAgent)
-                                            <a href="{{ route('admin.managers.edit', $acc->creatorUser->parentAgent->id) }}" wire:navigate class="text-[10px] font-bold text-brand-400 hover:text-brand-300">
-                                            {{ $acc->creatorUser->parentAgent->name }}
-                                        </a>
-                                        @else
-                                            <span class="text-[10px] text-zinc-400 font-bold">سیستم</span>
-                                        @endif
-</span>
-
-
-
-                                </div>
-                            </div>
-                        </td>
-
-                        <td class="p-4">
-                            @php
-                                $usagePercent = $acc->max_usage > 0 ? min(100, round(($acc->usage / $acc->max_usage) * 100)) : 0;
-                                $barColor = $usagePercent > 90 ? 'bg-red-500' : ($usagePercent > 70 ? 'bg-brand-500' : 'bg-emerald-500');
-                            @endphp
-                            <div class="flex justify-between items-end mb-1.5 text-[10px]">
-                                <span class="text-zinc-400">{{ $acc->formatBytes($acc->usage) }}</span>
-                                <span class="font-mono text-zinc-500">{{ $acc->max_usage == 0 ? 'نامحدود' : $acc->formatBytes($acc->max_usage) }}</span>
-                            </div>
-                            <div class="w-full bg-zinc-800 rounded-full h-1.5 overflow-hidden border border-zinc-700/50">
-                                <div class="{{ $barColor }} h-1.5 rounded-full transition-all duration-500" style="width: {{ $acc->max_usage == 0 ? 100 : $usagePercent }}%"></div>
-                            </div>
-                        </td>
-
-                        <td class="p-4">
-                                <span class="px-2 py-0.5 bg-zinc-800 border border-zinc-700 rounded-md text-[10px] text-zinc-300 font-bold mb-1.5 inline-block">
-                                    {{ $acc->group->name ?? 'بدون گروه' }}
-                                </span>
-                            <div class="text-[10px] font-bold">
-                                @if($acc->expired)
-                                    <span class="text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded">منقضی شده</span>
-                                @elseif($acc->expire_date)
-                                    @php $daysLeft = now()->diffInDays($acc->expire_date, false); @endphp
-                                    @if($daysLeft > 0)
-                                        <span class="{{ $daysLeft < 3 ? 'text-brand-400' : 'text-emerald-400' }}">{{ floor($daysLeft) }} روز مانده</span>
-                                    @elseif($daysLeft == 0)
-                                        <span class="text-brand-500 animate-pulse">امروز منقضی می‌شود</span>
-                                    @else
-                                        <span class="text-red-500">منقضی شده</span>
-                                    @endif
-                                    <span class="block text-zinc-500 text-[9px] mt-0.5 font-mono" dir="ltr">
-                                            {{ \Morilog\Jalali\Jalalian::forge($acc->expire_date)->format('Y/m/d - H:i') }}
-                                        </span>
+        <div class="overflow-x-auto custom-scrollbar">
+            <table class="w-full text-sm">
+                <thead class="bg-zinc-950/80 text-[11px] text-zinc-500">
+                    <tr>
+                        <th class="w-10 px-3 py-3">
+                            <input type="checkbox" wire:click="togglePageSelection" @checked($pageAllSelected)
+                                   class="rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500" aria-label="انتخاب صفحه">
+                        </th>
+                        @foreach($columnOrder as $column)
+                            @continue(! in_array($column, $visibleColumns, true))
+                            <th class="px-3 py-3 text-right font-bold whitespace-nowrap">
+                                @if($columns[$column]['sortable'])
+                                    <button type="button" wire:click="sortBy('{{ $column }}')" class="inline-flex items-center gap-1 hover:text-zinc-200 {{ $sort === $column ? 'text-brand-300' : '' }}">
+                                        {{ $columns[$column]['label'] }}
+                                        @if($sort === $column)<span>{{ $direction === 'asc' ? '↑' : '↓' }}</span>@endif
+                                    </button>
                                 @else
-                                    <span class="text-zinc-500">شروع نشده</span>
+                                    {{ $columns[$column]['label'] }}
                                 @endif
-                            </div>
-                        </td>
-
-                        <td class="p-4">
-                                <span class="px-2 py-0.5 bg-zinc-900 border border-zinc-700 rounded-md text-[10px] text-zinc-400 font-mono uppercase tracking-wider mb-1.5 inline-block">
-                                    {{ str_replace('_', ' / ', $acc->service_group) }}
-                                </span>
-                            <div class="mt-1">
-                                <span class="text-[9px] text-zinc-500">کاربر:</span>
-                                @if($acc->creatorUser)
-                                    <a href="{{ route('admin.users.show', $acc->creatorUser->id) }}" wire:navigate class="text-[10px] font-bold text-brand-400 hover:text-brand-300">
-                                        {{ $acc->creatorUser->name }}
-                                    </a>
-                                @else
-                                    <span class="text-[10px] text-zinc-400 font-bold">سیستم</span>
-                                @endif
-                            </div>
-                        </td>
-
-                        <td class="p-4 text-center">
-                            <button wire:click="toggleStatus({{ $acc->id }})" class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out border {{ $acc->is_enabled ? 'bg-emerald-500 border-emerald-600' : 'bg-slate-200 border-slate-300 dark:bg-zinc-800 dark:border-zinc-700' }}">
-                                <span class="pointer-events-none rounded-full bg-white shadow-md h-3.5 w-3.5 transition-all duration-200 ease-in-out absolute top-[2px] {{ $acc->is_enabled ? 'left-[2px]' : 'right-[2px]' }}"></span>
-                            </button>
-                        </td>
-
-                        <td class="p-4 text-center">
-                            <button wire:click="edit({{ $acc->id }})" title="ویرایش" class="p-2 bg-zinc-800 text-zinc-400 hover:text-brand-400 rounded-lg border border-zinc-700/50 transition">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                            </button>
-                        </td>
+                            </th>
+                        @endforeach
                     </tr>
-                @empty
-                    <tr><td colspan="7" class="p-12 text-center text-zinc-500 font-bold">هیچ کاربری یافت نشد.</td></tr>
-                @endforelse
+                </thead>
+
+                <tbody class="divide-y divide-zinc-800/60">
+                    @forelse($accounts as $account)
+                        @php
+                            [$statusLabel, $statusClass] = $statusMeta($account);
+                            $pct = (int) $account->usage_percentage;
+                            $isSelectedRow = $this->isSelected($account->id);
+                        @endphp
+                        <tr wire:key="row-{{ $account->id }}" class="hover:bg-zinc-900/40 transition {{ $isSelectedRow ? 'bg-brand-500/[0.04]' : '' }}">
+                            <td class="px-3 py-3 align-top">
+                                <input type="checkbox" value="{{ $account->id }}" wire:click="toggleRowSelection({{ $account->id }})"
+                                       @checked($isSelectedRow)
+                                       class="rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500" aria-label="انتخاب اکانت {{ $account->username }}">
+                            </td>
+
+                            @foreach($columnOrder as $column)
+                                @continue(! in_array($column, $visibleColumns, true))
+                                <td class="px-3 py-3 align-top whitespace-nowrap">
+                                    @switch($column)
+                                        @case('id')
+                                            <span class="font-mono text-[11px] text-zinc-500">#{{ PersianNumber::format($account->id) }}</span>
+                                            @break
+                                        @case('username')
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="font-mono text-xs font-bold text-white" dir="ltr">{{ $account->username }}</span>
+                                                <button type="button" data-copy="{{ $account->username }}" onclick="navigator.clipboard.writeText(this.dataset.copy)" class="text-zinc-600 hover:text-brand-400" title="کپی نام کاربری" aria-label="کپی نام کاربری">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                                </button>
+                                            </div>
+                                            @if($account->admin_tags)
+                                                <div class="flex flex-wrap gap-1 mt-1">
+                                                    @foreach($account->admin_tags as $tag)
+                                                        <span class="px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] text-zinc-400">{{ $tag }}</span>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                            @break
+                                        @case('name')
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="text-xs text-zinc-200">{{ $account->name ?: '—' }}</span>
+                                                @if((int) $account->users_count === 0)
+                                                    <span class="px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20 text-[9px] font-bold text-cyan-300" title="این اکانت به هیچ کاربری وصل نیست">بدون مشتری</span>
+                                                @endif
+                                            </div>
+                                            @break
+                                        @case('phonenumber')
+                                            <span class="text-[11px] text-zinc-400 font-mono" dir="ltr">{{ $account->phonenumber ?: '—' }}</span>
+                                            @break
+                                        @case('service_group')
+                                            <span class="px-2 py-0.5 rounded-lg border text-[10px] font-bold {{ $protocolTone($account) }}">{{ $protocol($account) }}</span>
+                                            @break
+                                        @case('plan')
+                                            <span class="text-[11px] text-zinc-300">{{ $account->group?->name ?? '—' }}</span>
+                                            <span class="block text-[9px] text-zinc-600">{{ $account->group?->planTypeLabel() }}</span>
+                                            @break
+                                        @case('status')
+                                            <span class="px-2 py-0.5 rounded-lg border text-[10px] font-bold {{ $statusClass }}">{{ $statusLabel }}</span>
+                                            @break
+                                        @case('server')
+                                            <span class="text-[11px] text-zinc-300">{{ $serverName($account) ?? '—' }}</span>
+                                            @break
+                                        @case('agent')
+                                            <span class="text-[11px] text-zinc-300">{{ $account->creatorUser?->name ?? 'بدون نماینده' }}</span>
+                                            @break
+                                        @case('max_usage')
+                                            <span class="text-[11px] text-zinc-400">{{ $account->max_usage > 0 ? $account->max_formatted : 'نامحدود' }}</span>
+                                            @break
+                                        @case('usage')
+                                            <span class="text-[11px] text-zinc-300">{{ $account->used_formatted }}</span>
+                                            @break
+                                        @case('remaining')
+                                            <span class="text-[11px] text-zinc-400">{{ $account->max_usage > 0 ? $account->remaining_formatted : '—' }}</span>
+                                            @break
+                                        @case('usage_percent')
+                                            @if($account->max_usage > 0)
+                                                <div class="w-24">
+                                                    <div class="flex items-center justify-between text-[9px] text-zinc-500 mb-1">
+                                                        <span>{{ PersianNumber::percent($account->usage_percentage) }}</span>
+                                                    </div>
+                                                    <div class="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                                                        <div class="h-full {{ $pctTone($pct) }}" style="width: {{ min(100, $pct) }}%"></div>
+                                                    </div>
+                                                </div>
+                                            @else
+                                                <span class="text-[10px] text-zinc-500">نامحدود ∞</span>
+                                            @endif
+                                            @break
+                                        @case('created_at')
+                                            <span class="text-[10px] text-zinc-500">{{ $jalali($account->created_at) }}</span>
+                                            @break
+                                        @case('expire_date')
+                                            <span class="text-[11px] {{ $account->expire_date && $account->expire_date->isPast() ? 'text-rose-400' : 'text-zinc-300' }}">{{ $jalali($account->expire_date) }}</span>
+                                            @break
+                                        @case('last_seen')
+                                            <span class="text-[10px] text-zinc-500">{{ $account->last_seen ? \Illuminate\Support\Carbon::parse($account->last_seen)->diffForHumans() : '—' }}</span>
+                                            @break
+                                        @case('is_online')
+                                            <span class="inline-flex items-center gap-1.5 text-[10px] {{ $account->is_online_raw ? 'text-emerald-400' : 'text-zinc-500' }}">
+                                                <span class="w-1.5 h-1.5 rounded-full {{ $account->is_online_raw ? 'bg-emerald-400' : 'bg-zinc-600' }}"></span>
+                                                {{ $account->is_online_raw ? 'آنلاین' : 'آفلاین' }}
+                                            </span>
+                                            @break
+                                        @case('multi_login')
+                                            <span class="text-[11px] text-zinc-400 font-mono">{{ PersianNumber::format($account->multi_login) }}</span>
+                                            @break
+                                        @case('actions')
+                                            <div class="flex items-center gap-1">
+                                                <button type="button" wire:click="openDetail({{ $account->id }})" class="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white" title="جزئیات" aria-label="جزئیات اکانت">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                                </button>
+                                                <button type="button" wire:click="toggleAccount({{ $account->id }})" class="p-1.5 rounded-lg {{ $account->is_enabled ? 'text-emerald-400 hover:bg-emerald-500/10' : 'text-zinc-500 hover:bg-zinc-800' }}" title="{{ $account->is_enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}" aria-label="تغییر وضعیت">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                                </button>
+                                                <button type="button" wire:click="expandRow({{ $account->id }})" class="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white" title="اطلاعات بیشتر" aria-label="گسترش ردیف">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                                                </button>
+                                            </div>
+                                            @break
+                                    @endswitch
+                                </td>
+                            @endforeach
+                        </tr>
+
+                        @if($expandedRow === $account->id)
+                            <tr wire:key="expand-{{ $account->id }}" class="bg-zinc-950/60">
+                                <td colspan="{{ count($visibleColumns) + 1 }}" class="px-4 py-4">
+                                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 text-[11px]">
+                                        <div>
+                                            <p class="text-[9px] text-zinc-600 font-bold uppercase">شناسه / ایمیل</p>
+                                            <p class="text-zinc-300 mt-1 font-mono" dir="ltr">#{{ $account->id }} • {{ $account->email ?: '—' }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-[9px] text-zinc-600 font-bold uppercase">اولین اتصال</p>
+                                            <p class="text-zinc-300 mt-1">{{ $account->first_login ? $jalali($account->first_login) : 'هنوز متصل نشده' }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-[9px] text-zinc-600 font-bold uppercase">اتصال هم‌زمان</p>
+                                            <p class="text-zinc-300 mt-1">{{ PersianNumber::format($account->live_sessions ?? 0) }} نشست فعال / سقف {{ PersianNumber::format($account->multi_login) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-[9px] text-zinc-600 font-bold uppercase">یادداشت مدیر</p>
+                                            <p class="text-zinc-300 mt-1 whitespace-pre-line">{{ $account->admin_note ?: '—' }}</p>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2 mt-4">
+                                        <a href="{{ route('admin.accounts.show', $account->id) }}" wire:navigate class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-200">صفحه اکانت</a>
+                                        <a href="{{ route('admin.accounts.renew', $account->id) }}" wire:navigate class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-200">تمدید / مدیریت سرویس</a>
+                                        <button type="button" wire:click="openDetail({{ $account->id }})" class="px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-300 text-[10px] font-bold">جزئیات کامل</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endif
+                    @empty
+                        <tr>
+                            <td colspan="{{ count($visibleColumns) + 1 }}">
+                                <div class="py-16 text-center">
+                                    <div class="w-14 h-14 mx-auto rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-600">
+                                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    </div>
+                                    <p class="text-sm font-bold text-zinc-300 mt-4">اکانتی با این شرایط پیدا نشد</p>
+                                    <p class="text-[11px] text-zinc-500 mt-1">فیلترها را تغییر دهید یا جستجو را پاک کنید.</p>
+                                    @if($activeFilterCount > 0 || $search !== '')
+                                        <button type="button" wire:click="clearFilters" class="mt-4 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200">پاک کردن فیلترها</button>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
-
-        <div class="p-4 bg-zinc-950/40 border-t border-zinc-800/60">
-            {{ $accounts->links() }}
-        </div>
     </div>
 
-    @if($isFormOpen)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm transition-opacity animate-fade-in" wire:key="modal-overlay">
-            <div class="relative w-full max-w-4xl bg-zinc-950 border border-zinc-800/80 rounded-2xl shadow-2xl flex flex-col max-h-[95vh] overflow-hidden">
+    {{-- Cards (mobile) --------------------------------------------------- --}}
+    <div class="md:hidden space-y-2.5">
+        @if($accounts->isEmpty())
+            <div class="bg-[#0b1220] border border-zinc-800 rounded-2xl py-12 text-center">
+                <p class="text-sm font-bold text-zinc-300">نتیجه‌ای یافت نشد</p>
+                <p class="text-[11px] text-zinc-500 mt-1">فیلترها را تغییر دهید.</p>
+                <button type="button" wire:click="clearFilters" class="mt-3 px-4 py-2 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-200">پاک کردن فیلترها</button>
+            </div>
+        @endif
 
-                <div class="flex items-center justify-between px-6 py-4 border-b border-zinc-800/80 bg-zinc-900/50">
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
-                        <svg class="w-5 h-5 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
-                        {{ $accountId ? 'ویرایش اطلاعات کاربر' : 'صدور اکانت جدید' }}
-                    </h2>
-                    <button wire:click="resetForm" class="p-2 text-zinc-500 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                </div>
+        @foreach($accounts as $account)
+            @php
+                [$statusLabel, $statusClass] = $statusMeta($account);
+                $pct = (int) $account->usage_percentage;
+                $isSelectedRow = $this->isSelected($account->id);
+            @endphp
+            <article wire:key="card-{{ $account->id }}" class="bg-[#0b1220] border {{ $isSelectedRow ? 'border-brand-500/50' : 'border-zinc-800' }} rounded-2xl p-3.5">
+                <div class="flex items-start gap-3">
+                    <input type="checkbox" value="{{ $account->id }}" wire:click="toggleRowSelection({{ $account->id }})" @checked($isSelectedRow)
+                           class="mt-1 w-5 h-5 rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500" aria-label="انتخاب {{ $account->username }}">
 
-                <div class="p-6 overflow-y-auto">
-                    <form wire:submit.prevent="save" class="space-y-6">
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div class="space-y-5 bg-zinc-900/30 p-5 rounded-2xl border border-zinc-800/50">
-                                <h3 class="text-sm font-bold text-brand-500 border-b border-zinc-800/80 pb-2">اطلاعات کاربری</h3>
-                                <div>
-                                    <label class="block text-xs font-bold text-zinc-400 mb-2">نام کاربری (Username)</label>
-                                    <input wire:model="username" type="text" dir="ltr" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl text-white p-3 focus:ring-1 focus:ring-brand-500 font-mono">
-                                    @error('username') <span class="text-red-500 text-[10px] mt-1 block">{{ $message }}</span> @enderror
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-zinc-400 mb-2">رمز عبور (Password)</label>
-                                    <input wire:model="password" type="text" dir="ltr" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl text-white p-3 focus:ring-1 focus:ring-brand-500 font-mono">
-                                    @error('password') <span class="text-red-500 text-[10px] mt-1 block">{{ $message }}</span> @enderror
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-zinc-400 mb-2">گروه تعرفه (پکیج)</label>
-                                    <select wire:model="group_id" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl text-white p-3 focus:ring-1 focus:ring-brand-500">
-                                        <option value="">انتخاب گروه کاربری...</option>
-                                        @foreach($groups as $group)
-                                            <option value="{{ $group->id }}">{{ $group->name }} ({{ number_format($group->price) }} تومان)</option>
-                                        @endforeach
-                                    </select>
-                                    @error('group_id') <span class="text-red-500 text-[10px] mt-1 block">{{ $message }}</span> @enderror
-                                </div>
-                                <div class="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-zinc-500 mb-1.5">اتصال همزمان</label>
-                                        <input wire:model="multi_login" type="number" dir="ltr" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl text-white p-2.5 font-mono">
-                                    </div>
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-zinc-500 mb-1.5">سرویس پیش‌فرض</label>
-                                        <input wire:model="service_group" type="text" dir="ltr" placeholder="l2tp_cisco" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-500 p-2.5 font-mono text-[10px]">
-                                    </div>
-                                </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="font-mono text-sm font-black text-white truncate" dir="ltr">{{ $account->username }}</p>
+                                <p class="text-[11px] text-zinc-400 truncate mt-0.5">{{ $account->name ?: 'بدون نام' }} {{ $account->phonenumber ? '• ' . $account->phonenumber : '' }}</p>
+                                @if((int) $account->users_count === 0)
+                                    <span class="inline-flex mt-1 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20 text-[9px] font-bold text-cyan-300">بدون مشتری</span>
+                                @endif
                             </div>
+                            <span class="shrink-0 px-2 py-0.5 rounded-lg border text-[10px] font-bold {{ $statusClass }}">{{ $statusLabel }}</span>
+                        </div>
 
-                            <div class="space-y-5 bg-zinc-900/30 p-5 rounded-2xl border border-zinc-800/50">
-                                <h3 class="text-sm font-bold text-brand-500 border-b border-zinc-800/80 pb-2">سطوح دسترسی پروتکل‌ها</h3>
-                                <div class="space-y-4 pt-2">
-                                    <label class="flex items-center gap-3 cursor-pointer p-3 bg-zinc-950/50 border border-zinc-800 rounded-xl hover:border-emerald-500/50 transition">
-                                        <input type="checkbox" wire:model="can_create_v2" class="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 w-5 h-5">
-                                        <div class="text-sm font-bold text-zinc-300">دسترسی به V2Ray / Xray</div>
-                                    </label>
-                                    <label class="flex items-center gap-3 cursor-pointer p-3 bg-zinc-950/50 border border-zinc-800 rounded-xl hover:border-brand-500/50 transition">
-                                        <input type="checkbox" wire:model="can_create_wg" class="rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500 w-5 h-5">
-                                        <div class="text-sm font-bold text-zinc-300">دسترسی به WireGuard</div>
-                                    </label>
-                                    <label class="flex items-center gap-3 cursor-pointer p-3 bg-zinc-950/50 border border-zinc-800 rounded-xl hover:border-blue-500/50 transition">
-                                        <input type="checkbox" wire:model="can_create_op" class="rounded border-zinc-700 bg-zinc-900 text-blue-500 focus:ring-blue-500 w-5 h-5">
-                                        <div class="text-sm font-bold text-zinc-300">دسترسی به OpenVPN</div>
-                                    </label>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                            <span class="px-2 py-0.5 rounded-lg border text-[9px] font-bold {{ $protocolTone($account) }}">{{ $protocol($account) }}</span>
+                            <span class="text-[9px] text-zinc-500">{{ $serverName($account) ?? 'بدون سرور' }}</span>
+                            <span class="text-zinc-700">|</span>
+                            <span class="text-[9px] {{ $account->is_online_raw ? 'text-emerald-400' : 'text-zinc-500' }}">{{ $account->is_online_raw ? 'آنلاین' : 'آفلاین' }}</span>
+                        </div>
+
+                        <div class="mt-2.5">
+                            @if($account->max_usage > 0)
+                                <div class="flex items-center justify-between text-[9px] text-zinc-500 mb-1">
+                                    <span>{{ $account->used_formatted }} / {{ $account->max_formatted }}</span>
+                                    <span>{{ PersianNumber::percent($account->usage_percentage) }}</span>
                                 </div>
-                                <div class="mt-6 pt-4 border-t border-zinc-800/80 space-y-3">
-                                    <label class="flex items-center gap-2 text-sm font-bold text-zinc-300 cursor-pointer">
-                                        <input type="checkbox" wire:model="is_enabled" class="rounded border-zinc-700 bg-zinc-950 text-emerald-500 focus:ring-emerald-500 w-4 h-4"> اکانت فعال باشد
-                                    </label>
-                                    <label class="flex items-center gap-2 text-sm font-bold text-zinc-300 cursor-pointer">
-                                        <input type="checkbox" wire:model="in_app" class="rounded border-zinc-700 bg-zinc-950 text-brand-500 focus:ring-brand-500 w-4 h-4"> نمایش در اپلیکیشن
-                                    </label>
+                                <div class="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                                    <div class="h-full {{ $pctTone($pct) }}" style="width: {{ min(100, $pct) }}%"></div>
                                 </div>
+                            @else
+                                <p class="text-[9px] text-zinc-500">ترافیک نامحدود</p>
+                            @endif
+                        </div>
+
+                        <div class="flex items-center justify-between mt-2.5">
+                            <span class="text-[9px] text-zinc-500">انقضا: {{ $jalali($account->expire_date) }}</span>
+                            <div class="flex items-center gap-1">
+                                <button type="button" wire:click="toggleAccount({{ $account->id }})" class="p-1.5 rounded-lg {{ $account->is_enabled ? 'text-emerald-400' : 'text-zinc-500' }} bg-zinc-900" aria-label="تغییر وضعیت">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                </button>
+                                <button type="button" wire:click="openDetail({{ $account->id }})" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-[10px] font-bold text-zinc-200">جزئیات</button>
                             </div>
                         </div>
-                    </form>
+
+                        @if($expandedRow === $account->id)
+                            <div class="mt-3 pt-3 border-t border-zinc-800 grid grid-cols-2 gap-2 text-[10px]">
+                                <div><p class="text-zinc-600">شناسه</p><p class="text-zinc-300 font-mono">#{{ $account->id }}</p></div>
+                                <div><p class="text-zinc-600">پلن</p><p class="text-zinc-300">{{ $account->group?->name ?? '—' }}</p></div>
+                                <div><p class="text-zinc-600">نماینده</p><p class="text-zinc-300">{{ $account->creatorUser?->name ?? 'بدون نماینده' }}</p></div>
+                                <div><p class="text-zinc-600">ایجاد</p><p class="text-zinc-300">{{ $jalali($account->created_at) }}</p></div>
+                                @if($account->admin_note)
+                                    <div class="col-span-2"><p class="text-zinc-600">یادداشت</p><p class="text-zinc-300 whitespace-pre-line">{{ $account->admin_note }}</p></div>
+                                @endif
+                                <div class="col-span-2 flex gap-2 pt-1">
+                                    <a href="{{ route('admin.accounts.show', $account->id) }}" wire:navigate class="flex-1 text-center px-2 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 font-bold">صفحه اکانت</a>
+                                    <a href="{{ route('admin.accounts.renew', $account->id) }}" wire:navigate class="flex-1 text-center px-2 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 font-bold">تمدید</a>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
                 </div>
 
-                <div class="px-6 py-4 border-t border-zinc-800/80 bg-zinc-900/50 flex items-center gap-3 justify-end">
-                    <button wire:click="resetForm" class="px-6 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold text-sm rounded-xl">لغو</button>
-                    <button wire:click="save" class="px-8 py-2.5 bg-gradient-to-r from-brand-600 to-brand-600 hover:from-brand-500 text-white font-bold text-sm rounded-xl">ذخیره اکانت</button>
+                <button type="button" wire:click="expandRow({{ $account->id }})" class="w-full mt-2 text-[9px] font-bold text-zinc-500 hover:text-zinc-300">
+                    {{ $expandedRow === $account->id ? 'بستن اطلاعات بیشتر' : 'اطلاعات بیشتر' }}
+                </button>
+            </article>
+        @endforeach
+    </div>
+
+    {{-- Pager ----------------------------------------------------------- --}}
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#0b1220] border border-zinc-800 rounded-2xl px-4 py-3">
+        <p class="text-[11px] text-zinc-500">
+            {{ PersianNumber::format($accounts->firstItem() ?? 0) }} تا {{ PersianNumber::format($accounts->lastItem() ?? 0) }}
+            از {{ PersianNumber::format($accounts->total()) }} نتیجه
+        </p>
+        <div>{{ $accounts->links() }}</div>
+    </div>
+
+    {{-- Sticky bulk bar ------------------------------------------------- --}}
+    @if($selectionCount > 0)
+        <div class="admin-content-bottom p-3 sm:p-4 pointer-events-none">
+            <div class="mx-auto max-w-5xl pointer-events-auto bg-[#0b1220]/95 backdrop-blur border border-brand-500/30 rounded-2xl shadow-2xl shadow-black/60 p-3 flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2 mr-1">
+                    <span class="w-8 h-8 rounded-xl bg-brand-500/15 text-brand-300 flex items-center justify-center text-xs font-black">{{ PersianNumber::format($selectionCount) }}</span>
+                    <div>
+                        <p class="text-[11px] font-black text-white">اکانت انتخاب شده</p>
+                        <p class="text-[9px] text-zinc-500">{{ $selectAllFiltered ? 'تمام نتایج فیلترشده' : 'انتخاب دستی' }}</p>
+                    </div>
                 </div>
+
+                @if(! $selectAllFiltered)
+                    <button type="button" wire:click="selectAllFilteredRows" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-200 hover:border-brand-500/40">
+                        انتخاب همه {{ PersianNumber::format($filteredTotal) }} نتیجه
+                    </button>
+                @endif
+                <button type="button" wire:click="invertPageSelection" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300 hover:border-zinc-700">معکوس صفحه</button>
+                <button type="button" wire:click="clearSelection" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-rose-300 hover:border-rose-500/40">لغو انتخاب</button>
+
+                <div class="flex-1"></div>
+
+                <button type="button" wire:click="openBulkPanel('enable')" class="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[10px] font-bold">فعال‌سازی</button>
+                <button type="button" wire:click="openBulkPanel('disable')" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 text-[10px] font-bold">غیرفعال‌سازی</button>
+                <button type="button" wire:click="openBulkPanel" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-[11px] font-black">عملیات گروهی</button>
             </div>
         </div>
     @endif
 
+    {{-- Drawers --------------------------------------------------------- --}}
+    @include('livewire.admin.partials.account-filters', ['filters' => $filters, 'activeFilterCount' => $activeFilterCount, 'servers' => $servers, 'locations' => $locations, 'creators' => $creators, 'filteredTotal' => $filteredTotal])
+    @include('livewire.admin.partials.account-bulk', ['bulk' => $bulk, 'bulkTypes' => $bulkTypes, 'preview' => $preview, 'groups' => $groups, 'creators' => $creators, 'selectionCount' => $selectionCount, 'selectAllFiltered' => $selectAllFiltered, 'activeOperationId' => $activeOperationId, 'operationSnapshot' => $operationSnapshot, 'flashType' => $flashType, 'flashMessage' => $flashMessage, 'customerResults' => $customerResults, 'selectedCustomerLabel' => $selectedCustomerLabel])
+
+    {{-- Columns drawer --------------------------------------------------- --}}
+    <div x-cloak x-show="$wire.showColumns" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تنظیمات ستون‌ها">
+        <div class="absolute inset-0 bg-black/60" wire:click="$set('showColumns', false)"></div>
+        <aside class="absolute inset-y-0 left-0 w-full sm:w-96 bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
+            <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
+                <h2 class="text-sm font-black text-white">ستون‌های جدول</h2>
+                <button type="button" wire:click="$set('showColumns', false)" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800" aria-label="بستن">×</button>
+            </header>
+            <div class="flex-1 overflow-y-auto p-4 space-y-1.5">
+                @foreach($columnOrder as $column)
+                    <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
+                        <label class="flex flex-1 items-center gap-2 cursor-pointer">
+                            <input type="checkbox" value="{{ $column }}" wire:model.live="visibleColumns"
+                                   @checked(in_array($column, $visibleColumns, true))
+                                   class="rounded border-zinc-700 bg-zinc-900 text-brand-500 focus:ring-brand-500">
+                            <span class="text-xs text-zinc-300">{{ $columns[$column]['label'] }}</span>
+                        </label>
+                        <button type="button" wire:click="moveColumn('{{ $column }}', -1)" class="p-1 text-zinc-500 hover:text-white" aria-label="بالا">↑</button>
+                        <button type="button" wire:click="moveColumn('{{ $column }}', 1)" class="p-1 text-zinc-500 hover:text-white" aria-label="پایین">↓</button>
+                    </div>
+                @endforeach
+            </div>
+            <footer class="p-4 border-t border-zinc-800">
+                <button type="button" wire:click="resetColumns" class="w-full px-4 py-2.5 rounded-xl border border-zinc-800 text-xs font-bold text-zinc-300 hover:bg-zinc-900">بازگشت به حالت پیش‌فرض</button>
+            </footer>
+        </aside>
+    </div>
+
+    {{-- Saved views drawer ----------------------------------------------- --}}
+    <div x-cloak x-show="$wire.showSavedViews" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="نماهای ذخیره‌شده">
+        <div class="absolute inset-0 bg-black/60" wire:click="$set('showSavedViews', false)"></div>
+        <aside class="absolute inset-y-0 left-0 w-full sm:w-96 bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
+            <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
+                <h2 class="text-sm font-black text-white">نماهای ذخیره‌شده</h2>
+                <button type="button" wire:click="$set('showSavedViews', false)" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800" aria-label="بستن">×</button>
+            </header>
+
+            <div class="p-4 border-b border-zinc-800 space-y-2">
+                <label class="block text-[10px] font-bold text-zinc-500">ذخیره وضعیت فعلی (فیلتر، مرتب‌سازی و ستون‌ها)</label>
+                <div class="flex gap-2">
+                    <input type="text" wire:model="viewName" maxlength="80" placeholder="نام نما…" class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200">
+                    <button type="button" wire:click="saveView" class="px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-[11px] font-black">ذخیره</button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-3 space-y-2">
+                @forelse($savedViews as $view)
+                    <div class="rounded-xl border {{ $view->is_default ? 'border-brand-500/40 bg-brand-500/5' : 'border-zinc-800 bg-zinc-950' }} p-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" wire:click="applyView({{ $view->id }})" class="text-right flex-1">
+                                <p class="text-xs font-bold text-zinc-100">{{ $view->name }}</p>
+                                <p class="text-[9px] text-zinc-500 mt-0.5">{{ $view->is_default ? 'نمای پیش‌فرض' : 'ذخیره‌شده' }}</p>
+                            </button>
+                            <div class="flex items-center gap-1">
+                                <button type="button" wire:click="makeDefaultView({{ $view->id }})" class="p-1.5 rounded-lg text-zinc-500 hover:text-brand-300" title="پیش‌فرض" aria-label="پیش‌فرض">★</button>
+                                <button type="button" wire:click="deleteView({{ $view->id }})" class="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400" title="حذف" aria-label="حذف">×</button>
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <p class="text-center text-[11px] text-zinc-500 py-8">هنوز نمایی ذخیره نشده است.</p>
+                @endforelse
+            </div>
+
+            <footer class="p-4 border-t border-zinc-800">
+                <button type="button" wire:click="clearDefaultView" class="w-full px-4 py-2 rounded-xl border border-zinc-800 text-[11px] font-bold text-zinc-400 hover:bg-zinc-900">حذف نمای پیش‌فرض</button>
+            </footer>
+        </aside>
+    </div>
+
+    {{-- History drawer --------------------------------------------------- --}}
+    <div x-cloak x-show="$wire.showHistory" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تاریخچه عملیات گروهی">
+        <div class="absolute inset-0 bg-black/60" wire:click="$set('showHistory', false)"></div>
+        <aside class="absolute inset-y-0 left-0 w-full sm:w-[440px] bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
+            <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
+                <h2 class="text-sm font-black text-white">تاریخچه عملیات گروهی</h2>
+                <button type="button" wire:click="$set('showHistory', false)" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800" aria-label="بستن">×</button>
+            </header>
+            <div class="flex-1 overflow-y-auto p-3 space-y-2">
+                @forelse($history as $operation)
+                    <button type="button" wire:click="openOperation({{ $operation->id }})" class="w-full text-right rounded-xl border border-zinc-800 bg-zinc-950 p-3 hover:border-brand-500/40">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[11px] font-bold text-zinc-100">{{ $operation->typeLabel() }}</p>
+                            <span class="px-2 py-0.5 rounded-md text-[9px] font-bold border
+                                {{ $operation->status === 'completed' ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' : '' }}
+                                {{ $operation->status === 'failed' ? 'bg-rose-500/10 text-rose-300 border-rose-500/20' : '' }}
+                                {{ in_array($operation->status, ['pending', 'running'], true) ? 'bg-amber-500/10 text-amber-300 border-amber-500/20' : '' }}">
+                                {{ ['pending' => 'در صف', 'running' => 'در حال اجرا', 'completed' => 'پایان', 'failed' => 'ناموفق'][$operation->status] ?? $operation->status }}
+                            </span>
+                        </div>
+                        <p class="text-[9px] text-zinc-500 mt-1">
+                            {{ PersianNumber::format($operation->succeeded) }} موفق • {{ PersianNumber::format($operation->failed) }} ناموفق • {{ $operation->created_at?->format('Y-m-d H:i') }}
+                        </p>
+                    </button>
+                @empty
+                    <p class="text-center text-[11px] text-zinc-500 py-8">عملیات گروهی ثبت نشده است.</p>
+                @endforelse
+            </div>
+        </aside>
+    </div>
+
+    {{-- Detail drawer ---------------------------------------------------- --}}
+    <div x-cloak x-show="$wire.showDetail" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="جزئیات اکانت">
+        <div class="absolute inset-0 bg-black/60" wire:click="closeDetail"></div>
+        <aside class="absolute inset-y-0 left-0 w-full sm:w-[480px] bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
+            <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
+                <div class="min-w-0">
+                    <h2 class="text-sm font-black text-white truncate" dir="ltr">{{ $detail['username'] ?? '' }}</h2>
+                    <p class="text-[10px] text-zinc-500 mt-0.5">#{{ $detail['id'] ?? '' }} • {{ $detail['protocol'] ?? '' }}</p>
+                </div>
+                <button type="button" wire:click="closeDetail" class="p-2 rounded-lg text-zinc-400 hover:bg-zinc-800" aria-label="بستن">×</button>
+            </header>
+
+            @if(! empty($detail))
+                <div class="flex-1 overflow-y-auto p-4 space-y-4 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-200 text-[10px] font-bold">{{ $detail['status'] }}</span>
+                        <span class="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300 text-[10px]">{{ $detail['plan'] ?? 'بدون پلن' }}</span>
+                        <span class="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300 text-[10px]">{{ $detail['plan_type'] ?? '' }}</span>
+                        @if($detail['issue'])
+                            <span class="px-2 py-0.5 rounded-lg bg-fuchsia-500/10 border border-fuchsia-500/20 text-fuchsia-300 text-[10px] font-bold">مغایرت: {{ $detail['issue'] }}</span>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600">مشتری</p>
+                            <p class="text-zinc-200 mt-1">{{ $detail['name'] ?: '—' }}</p>
+                            <p class="text-zinc-500 font-mono mt-0.5" dir="ltr">{{ $detail['phone'] ?: '—' }}</p>
+                        </div>
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600">نماینده</p>
+                            <p class="text-zinc-200 mt-1">{{ $detail['agent'] ?: 'بدون نماینده' }}</p>
+                            <p class="text-zinc-500 mt-0.5">{{ $detail['agent_role'] ?? '' }}</p>
+                        </div>
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600">سرور</p>
+                            <p class="text-zinc-200 mt-1">{{ $detail['server'] ?: '—' }}</p>
+                        </div>
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600">انقضا</p>
+                            <p class="text-zinc-200 mt-1">{{ $detail['expire'] ?: 'بدون انقضا' }}</p>
+                        </div>
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 col-span-2">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <p class="text-[9px] text-zinc-600">ترافیک</p>
+                                <p class="text-zinc-300 font-mono" dir="ltr">
+                                    {{ $detail['max_usage'] > 0 ? round($detail['usage'] / 1073741824, 2) . ' / ' . round($detail['max_usage'] / 1073741824, 2) . ' GB' : 'نامحدود' }}
+                                </p>
+                            </div>
+                            @if($detail['max_usage'] > 0)
+                                <div class="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                                    <div class="h-full {{ $pctTone((int) $detail['percent']) }}" style="width: {{ min(100, (int) $detail['percent']) }}%"></div>
+                                </div>
+                            @endif
+                        </div>
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600">اتصال</p>
+                            <p class="mt-1 {{ $detail['is_online'] ? 'text-emerald-400' : 'text-zinc-400' }}">{{ $detail['is_online'] ? 'آنلاین' : 'آفلاین' }}</p>
+                            <p class="text-zinc-500 mt-0.5">{{ PersianNumber::format($detail['sessions']) }} نشست فعال / سقف {{ PersianNumber::format($detail['multi_login']) }}</p>
+                        </div>
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600">آخرین اتصال</p>
+                            <p class="text-zinc-300 mt-1">{{ $detail['last_seen'] ?: '—' }}</p>
+                        </div>
+                    </div>
+
+                    @if(empty($detail['customers']))
+                        <div class="rounded-xl bg-cyan-500/5 border border-cyan-500/20 p-3">
+                            <p class="text-[10px] text-cyan-300 font-bold">این اکانت به هیچ مشتری وصل نیست.</p>
+                            <p class="text-[10px] text-zinc-500 mt-1 leading-6">برای اتصال، این اکانت را انتخاب کنید و از «عملیات گروهی → اتصال به مشتری» استفاده کنید؛ یا فیلتر «بدون مشتری» را اعمال کنید تا همه‌ی موارد مشابه را یک‌جا ببینید.</p>
+                        </div>
+                    @else
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600 mb-2">مشتری متصل</p>
+                            @foreach($detail['customers'] as $customer)
+                                <p class="text-[11px] text-zinc-300 py-0.5">
+                                    {{ $customer['name'] }}
+                                    <span class="text-zinc-600 font-mono" dir="ltr">{{ $customer['phone'] }}</span>
+                                </p>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @if($detail['note'])
+                        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                            <p class="text-[9px] text-zinc-600 mb-1">یادداشت مدیر</p>
+                            <p class="text-zinc-300 whitespace-pre-line">{{ $detail['note'] }}</p>
+                        </div>
+                    @endif
+
+                    <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                        <p class="text-[9px] text-zinc-600 mb-2">تاریخچه تمدید</p>
+                        @forelse($detail['renewals'] as $renewal)
+                            <p class="text-[10px] text-zinc-400 py-1 border-b border-zinc-900 last:border-0">{{ $renewal['date'] }} @if($renewal['price']) • {{ PersianNumber::format($renewal['price']) }} تومان @endif</p>
+                        @empty
+                            <p class="text-[10px] text-zinc-600">تمدیدی ثبت نشده است.</p>
+                        @endforelse
+                    </div>
+
+                    <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3">
+                        <p class="text-[9px] text-zinc-600 mb-2">آخرین رخدادها</p>
+                        @forelse($detail['activities'] as $activity)
+                            <p class="text-[10px] text-zinc-400 py-1 border-b border-zinc-900 last:border-0">{{ $activity['content'] }}</p>
+                        @empty
+                            <p class="text-[10px] text-zinc-600">رخدادی ثبت نشده است.</p>
+                        @endforelse
+                    </div>
+                </div>
+
+                <footer class="p-4 border-t border-zinc-800 flex gap-2">
+                    <a href="{{ route('admin.accounts.show', $detail['id']) }}" wire:navigate class="flex-1 text-center px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">صفحه کامل اکانت</a>
+                    <a href="{{ route('admin.accounts.renew', $detail['id']) }}" wire:navigate class="flex-1 text-center px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-black text-white">تمدید</a>
+                </footer>
+            @endif
+        </aside>
+    </div>
 </div>

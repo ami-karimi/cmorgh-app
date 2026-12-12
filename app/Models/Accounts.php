@@ -15,6 +15,7 @@ class Accounts extends Model
         "archived_at" => "datetime",
         "expire_date" => "datetime",
         "first_login" => "datetime",
+        "admin_tags" => "array",
     ];
 
 
@@ -47,6 +48,22 @@ class Accounts extends Model
     public function v2raySubscription()
     {
         return $this->hasOne(\App\Modules\V2ray\Models\XuiSubscription::class, 'account_id');
+    }
+
+    /** WireGuard server this service lives on (radius/V2Ray use their own links). */
+    public function wgServer()
+    {
+        return $this->belongsTo(Nas::class, 'wg_server_id');
+    }
+
+    public function renewalOperations()
+    {
+        return $this->hasMany(RenewalOperation::class, 'account_id');
+    }
+
+    public function reconciliationIssues()
+    {
+        return $this->hasMany(ReconciliationIssue::class, 'account_id');
     }
 
 
