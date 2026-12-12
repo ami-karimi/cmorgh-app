@@ -892,19 +892,21 @@
 }
 
 @media (min-width: 1024px) {
+    /* RTL: inline-start is the physical right edge, where the sidebar lives.
+       Offsetting the start keeps the layer inside the content container. */
     .admin-layer {
-        inset-inline-end: var(--admin-nav-width);
+        inset-inline-start: var(--admin-nav-width);
     }
 
     html.admin-nav-collapsed .admin-layer {
-        inset-inline-end: var(--admin-nav-collapsed-width);
+        inset-inline-start: var(--admin-nav-collapsed-width);
     }
 
     .admin-content-bottom {
-        inset-inline-end: var(--admin-nav-width);
+        inset-inline-start: var(--admin-nav-width);
     }
 
     html.admin-nav-collapsed .admin-content-bottom {
-        inset-inline-end: var(--admin-nav-collapsed-width);
+        inset-inline-start: var(--admin-nav-collapsed-width);
     }
 }

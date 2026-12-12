@@ -547,21 +547,14 @@ class AdminAccountManagementTest extends TestCase
         $this->assertNull($component->instance()->exportCsv());
     }
 
-    public function test_permanent_delete_requires_an_administrator(): void
+    public function test_permanent_delete_is_allowed_for_panel_staff_only(): void
     {
         $manager = User::create(['name' => 'Manager Two', 'role' => 'manager', 'is_active' => 1]);
-        $account = $this->makeAccount();
+        $agent = $this->makeAgent('Not Staff');
 
-        $this->actingAs($manager);
-
-        $this->assertTrue(Gate::forUser($manager)->denies('accounts.bulk.delete'));
+        $this->assertTrue(Gate::forUser($manager)->allows('accounts.bulk.delete'));
         $this->assertTrue(Gate::forUser($this->admin)->allows('accounts.bulk.delete'));
-
-        Livewire::test(AccountManager::class)
-            ->set('selectedIds', [(string) $account->id])
-            ->set('bulk.type', 'delete')
-            ->call('previewBulk')
-            ->assertForbidden();
+        $this->assertFalse(Gate::forUser($agent)->allows('accounts.bulk.delete'));
     }
 
     public function test_very_large_dataset_is_paginated_server_side(): void
@@ -752,6 +745,47 @@ class AdminAccountManagementTest extends TestCase
         $this->assertStringContainsString('جستجوی نوع سرویس…', $html);
         $this->assertStringContainsString('جستجوی عملیات…', $component->set('showFilters', false)->set('showBulkPanel', true)->set('bulk.type', 'change_group')->html());
         $this->assertStringContainsString('جستجوی پلن…', $component->html());
+    }
+
+    public function test_admin_can_delete_a_single_account_without_deleting_the_customer(): void
+    {
+        $customer = User::create(['name' => 'Keep Me', 'role' => 'customer', 'creator' => $this->admin->id]);
+        $account = $this->makeAccount(['username' => 'to_delete']);
+        DB::table('user_accounts')->insert([
+            'user_id' => $customer->id,
+            'account_id' => $account->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAsAdmin();
+
+        $component = Livewire::test(AccountManager::class);
+        $this->assertStringContainsString('حذف دائمی', $component->html());
+
+        $component->call('deleteAccount', $account->id);
+
+        $this->assertDatabaseMissing('accounts', ['id' => $account->id]);
+        $this->assertDatabaseMissing('user_accounts', ['account_id' => $account->id]);
+        $this->assertDatabaseHas('users', ['id' => $customer->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'account_deleted', 'entity_id' => $account->id, 'entity' => 'account']);
+        $this->assertDatabaseHas('users_activity', ['user_id' => $account->id]);
+    }
+
+    public function test_manager_can_delete_a_single_account_from_the_panel(): void
+    {
+        $manager = User::create(['name' => 'Manager Three', 'role' => 'manager', 'is_active' => 1]);
+        $account = $this->makeAccount(['username' => 'manager_deleted']);
+
+        $this->actingAs($manager);
+
+        $component = Livewire::test(AccountManager::class);
+        $this->assertStringContainsString('حذف دائمی', $component->html());
+
+        $component->call('deleteAccount', $account->id);
+
+        $this->assertDatabaseMissing('accounts', ['id' => $account->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'account_deleted', 'entity_id' => $account->id]);
     }
 
     public function test_overlays_are_confined_to_the_content_container(): void

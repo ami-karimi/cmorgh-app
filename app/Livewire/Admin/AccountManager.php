@@ -144,6 +144,9 @@ class AccountManager extends Component
 
     public $can_create_wg = true, $can_create_op = true, $can_create_v2 = true;
 
+    /** Danger zone option of the detail drawer. */
+    public bool $deleteServerConfigForAccount = false;
+
     public function mount(): void
     {
         Gate::authorize('accounts.manage');
@@ -919,6 +922,53 @@ class AccountManager extends Component
 
         $ok = VpnManagerService::toggleAccount($account);
         $this->flash($ok ? 'success' : 'error', $ok ? 'وضعیت اکانت تغییر کرد.' : 'سرور وضعیت جدید را اعمال نکرد.');
+    }
+
+    /**
+     * Permanent single-account delete. Admin-only (same gate as the bulk
+     * variant); the customer login and its wallet are preserved.
+     */
+    public function deleteAccount(int $id): void
+    {
+        Gate::authorize('accounts.bulk.delete');
+
+        $account = Accounts::find($id);
+
+        if (! $account) {
+            return;
+        }
+
+        $username = $account->username;
+        $withServerConfig = $this->deleteServerConfigForAccount;
+
+        try {
+            app(AccountBulkService::class)->deletePermanently($account, $withServerConfig);
+        } catch (\Throwable $e) {
+            $this->flash('error', 'حذف اکانت انجام نشد: ' . $e->getMessage());
+            return;
+        }
+
+        \App\Services\ActivityLogger::log(
+            $id,
+            'اکانت ' . $username . ' به‌صورت دائمی توسط ' . (auth()->user()?->name ?? 'مدیر') . ' حذف شد.'
+        );
+
+        \App\Models\AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'account_deleted',
+            'entity' => 'account',
+            'entity_id' => $id,
+            'ip' => request()->ip(),
+        ]);
+
+        $this->selectedIds = array_values(array_filter($this->selectedIds, fn ($selected) => (int) $selected !== $id));
+
+        if ($this->detailId === $id) {
+            $this->closeDetail();
+        }
+
+        $this->deleteServerConfigForAccount = false;
+        $this->flash('success', 'اکانت ' . $username . ' حذف شد.');
     }
 
     public function expandRow(int $id): void

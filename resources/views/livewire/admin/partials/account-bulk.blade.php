@@ -13,7 +13,7 @@
 @endphp
 
 {{-- Bulk operation panel: choose action, preflight, confirm --}}
-<div x-cloak x-show="$wire.showBulkPanel" class="admin-layer admin-layer--raised flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="عملیات گروهی">
+<div x-cloak x-show="$wire.showBulkPanel" @keydown.escape.window="cancelBulk" class="admin-layer admin-layer--raised flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="عملیات گروهی">
     <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" wire:click="cancelBulk"></div>
 
     <div class="relative w-full sm:max-w-2xl bg-[#0b1220] border border-zinc-800 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col">

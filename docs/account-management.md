@@ -184,3 +184,23 @@ manual inserts). They are first-class in the module now:
   server-searched customer; already-linked rows are reported as skipped instead of rewritten silently.
 
 The `assign_customer` type is included in the preflight/audit/retry pipeline like every other action.
+
+## 14. Permanent single-account deletion
+
+Besides the bulk `delete` type, the table row and the details drawer expose a **حذف دائمی** action:
+
+- administrators **and managers** (`accounts.bulk.delete`, the panel owner usually signs in with the manager role) see the trash button / danger zone;
+- a browser confirmation is required (`wire:confirm`), and the drawer offers an explicit
+  "delete server config too" checkbox (WireGuard peer / V2Ray client cleanup, best effort);
+- both paths share `AccountBulkService::deletePermanently()`, so the pivot row, WireGuard rows and the
+  account are removed consistently;
+- the customer login, wallet and financial history are **never** deleted;
+- the action writes a `users_activity` entry and an `audit_logs` row (`action=account_deleted`).
+
+## 15. Overlay geometry (RTL)
+
+All page-level dialogs use `.admin-layer` (see `resources/css/admin-sidebar.css`). The layer spans the
+viewport and, from 1024px up, offsets its **inline-start** edge by `--admin-nav-width` (268px, 76px when
+collapsed). In RTL inline-start is the physical **right** edge where the sidebar lives, so overlays stay
+inside the content container instead of covering or hiding behind the navigation (sidebar z-index is 80).
+`.admin-content-bottom` uses the same offset for the sticky bulk bar.

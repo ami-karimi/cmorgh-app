@@ -326,6 +326,13 @@
                                                 <button type="button" wire:click="toggleAccount({{ $account->id }})" class="p-1.5 rounded-lg {{ $account->is_enabled ? 'text-emerald-400 hover:bg-emerald-500/10' : 'text-zinc-500 hover:bg-zinc-800' }}" title="{{ $account->is_enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}" aria-label="تغییر وضعیت">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                                                 </button>
+                                                @can('accounts.bulk.delete')
+                                                    <button type="button" wire:click="deleteAccount({{ $account->id }})"
+                                                            wire:confirm="اکانت {{ $account->username }} برای همیشه حذف شود؟ این عمل قابل بازگشت نیست."
+                                                            class="p-1.5 rounded-lg text-rose-400/80 hover:bg-rose-500/10 hover:text-rose-300" title="حذف دائمی" aria-label="حذف دائمی اکانت">
+                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                    </button>
+                                                @endcan
                                                 <button type="button" wire:click="expandRow({{ $account->id }})" class="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white" title="اطلاعات بیشتر" aria-label="گسترش ردیف">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                                                 </button>
@@ -462,6 +469,11 @@
                                 <div class="col-span-2 flex gap-2 pt-1">
                                     <a href="{{ route('admin.accounts.show', $account->id) }}" wire:navigate class="flex-1 text-center px-2 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 font-bold">صفحه اکانت</a>
                                     <a href="{{ route('admin.accounts.renew', $account->id) }}" wire:navigate class="flex-1 text-center px-2 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 font-bold">تمدید</a>
+                                    @can('accounts.bulk.delete')
+                                        <button type="button" wire:click="deleteAccount({{ $account->id }})"
+                                                wire:confirm="اکانت {{ $account->username }} برای همیشه حذف شود؟"
+                                                class="flex-1 text-center px-2 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold">حذف</button>
+                                    @endcan
                                 </div>
                             </div>
                         @endif
@@ -518,7 +530,7 @@
     @include('livewire.admin.partials.account-bulk', ['bulk' => $bulk, 'bulkTypes' => $bulkTypes, 'preview' => $preview, 'groups' => $groups, 'creators' => $creators, 'selectionCount' => $selectionCount, 'selectAllFiltered' => $selectAllFiltered, 'activeOperationId' => $activeOperationId, 'operationSnapshot' => $operationSnapshot, 'flashType' => $flashType, 'flashMessage' => $flashMessage, 'customerResults' => $customerResults, 'selectedCustomerLabel' => $selectedCustomerLabel])
 
     {{-- Columns drawer --------------------------------------------------- --}}
-    <div x-cloak x-show="$wire.showColumns" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تنظیمات ستون‌ها">
+    <div x-cloak x-show="$wire.showColumns" @keydown.escape.window="$wire.set('showColumns', false)" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تنظیمات ستون‌ها">
         <div class="absolute inset-0 bg-black/60" wire:click="$set('showColumns', false)"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-96 bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
             <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
@@ -546,7 +558,7 @@
     </div>
 
     {{-- Saved views drawer ----------------------------------------------- --}}
-    <div x-cloak x-show="$wire.showSavedViews" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="نماهای ذخیره‌شده">
+    <div x-cloak x-show="$wire.showSavedViews" @keydown.escape.window="$wire.set('showSavedViews', false)" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="نماهای ذخیره‌شده">
         <div class="absolute inset-0 bg-black/60" wire:click="$set('showSavedViews', false)"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-96 bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
             <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
@@ -588,7 +600,7 @@
     </div>
 
     {{-- History drawer --------------------------------------------------- --}}
-    <div x-cloak x-show="$wire.showHistory" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تاریخچه عملیات گروهی">
+    <div x-cloak x-show="$wire.showHistory" @keydown.escape.window="$wire.set('showHistory', false)" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تاریخچه عملیات گروهی">
         <div class="absolute inset-0 bg-black/60" wire:click="$set('showHistory', false)"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-[440px] bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
             <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
@@ -619,7 +631,7 @@
     </div>
 
     {{-- Detail drawer ---------------------------------------------------- --}}
-    <div x-cloak x-show="$wire.showDetail" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="جزئیات اکانت">
+    <div x-cloak x-show="$wire.showDetail" @keydown.escape.window="closeDetail" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="جزئیات اکانت">
         <div class="absolute inset-0 bg-black/60" wire:click="closeDetail"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-[480px] bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
             <header class="flex items-center justify-between px-5 h-16 border-b border-zinc-800">
@@ -724,6 +736,25 @@
                         @empty
                             <p class="text-[10px] text-zinc-600">رخدادی ثبت نشده است.</p>
                         @endforelse
+                    </div>
+
+                    <div class="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3 space-y-2">
+                        <p class="text-[10px] font-black text-rose-300">حذف دائمی اکانت</p>
+                        @can('accounts.bulk.delete')
+                            <label class="flex items-center gap-2 text-[10px] text-rose-200 cursor-pointer">
+                                <input type="checkbox" wire:model.live="deleteServerConfigForAccount"
+                                       class="rounded border-rose-500/40 bg-zinc-950 text-rose-500 focus:ring-rose-500">
+                                تنظیمات سمت سرور (WireGuard/V2Ray) هم حذف شود
+                            </label>
+                            <button type="button" wire:click="deleteAccount({{ $detail['id'] }})"
+                                    wire:confirm="اکانت {{ $detail['username'] }} برای همیشه حذف شود؟ این عمل قابل بازگشت نیست."
+                                    class="w-full px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black">
+                                حذف دائمی اکانت
+                            </button>
+                            <p class="text-[9px] text-zinc-500 leading-5">حساب ورود مشتری و کیف پول او حذف نمی‌شود؛ فقط سرویس و اتصال آن پاک می‌شود.</p>
+                        @else
+                            <p class="text-[10px] text-zinc-500">فقط مدیر ارشد اجازه حذف دائمی اکانت را دارد.</p>
+                        @endcan
                     </div>
                 </div>
 

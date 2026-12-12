@@ -22,7 +22,7 @@
 @endphp
 
 {{-- Advanced filter dialog: bottom sheet on mobile, centered panel on desktop. --}}
-<div x-cloak x-show="$wire.showFilters" class="admin-layer" role="dialog" aria-modal="true" aria-labelledby="account-filter-title">
+<div x-cloak x-show="$wire.showFilters" @keydown.escape.window="$wire.set('showFilters', false)" class="admin-layer" role="dialog" aria-modal="true" aria-labelledby="account-filter-title">
     <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" wire:click="$set('showFilters', false)"></div>
 
     <div class="absolute inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center sm:p-6 pointer-events-none">

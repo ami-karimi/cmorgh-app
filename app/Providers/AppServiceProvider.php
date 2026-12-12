@@ -89,8 +89,12 @@ class AppServiceProvider extends ServiceProvider
             && in_array($user->role, ['admin', 'manager'], true));
         Gate::define('accounts.export', fn (User $user) => (int) $user->is_active === 1
             && in_array($user->role, ['admin', 'manager'], true));
+        // Permanent deletion is available to the panel staff (admin + manager):
+        // the panel owner usually signs in with the manager role. It is still
+        // guarded by a confirmation dialog, an audit row and an explicit
+        // "delete server config" opt-in.
         Gate::define('accounts.bulk.delete', fn (User $user) => (int) $user->is_active === 1
-            && $user->role === 'admin');
+            && in_array($user->role, ['admin', 'manager'], true));
 
         // Announcement & campaign module. Managers can operate the module;
         // raw HTML editing is an explicit admin-only capability.

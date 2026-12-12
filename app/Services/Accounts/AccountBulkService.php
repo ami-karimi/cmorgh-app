@@ -459,7 +459,7 @@ class AccountBulkService
                 break;
 
             case AccountBulkOperation::TYPE_DELETE:
-                $this->deleteAccount($account, (bool) ($payload['delete_server_config'] ?? false));
+                $this->deletePermanently($account, (bool) ($payload['delete_server_config'] ?? false));
                 return ['before' => $before, 'after' => ['deleted' => true]];
 
             case AccountBulkOperation::TYPE_ADD_DAYS:
@@ -587,7 +587,13 @@ class AccountBulkService
         ];
     }
 
-    private function deleteAccount(Accounts $account, bool $deleteServerConfig): void
+    /**
+     * Delete one service for good. Shared by the bulk job and the single-row
+     * action so both clean up the pivot, WireGuard rows and (optionally) the
+     * server-side peer in exactly the same way. Customer logins are never
+     * deleted here.
+     */
+    public function deletePermanently(Accounts $account, bool $deleteServerConfig = false): void
     {
         if ($deleteServerConfig) {
             if ($account->service_group === 'wireguard' && class_exists(\App\Models\WireGuardUsers::class)) {
@@ -613,10 +619,14 @@ class AccountBulkService
             }
         }
 
-        DB::table('user_accounts')->where('account_id', $account->id)->delete();
-        if (class_exists(\App\Models\WireGuardUsers::class)) {
+        if (\Illuminate\Support\Facades\Schema::hasTable('user_accounts')) {
+            DB::table('user_accounts')->where('account_id', $account->id)->delete();
+        }
+
+        if (class_exists(\App\Models\WireGuardUsers::class) && \Illuminate\Support\Facades\Schema::hasTable('wireguard_users')) {
             \App\Models\WireGuardUsers::where('user_id', $account->id)->delete();
         }
+
         $account->delete();
     }
 }

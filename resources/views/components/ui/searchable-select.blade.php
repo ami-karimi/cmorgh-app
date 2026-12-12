@@ -15,14 +15,14 @@
         ->map(fn ($label, $key) => ['v' => (string) $key, 'l' => (string) $label])
         ->values()
         ->all();
-    $uid = 'ss-' . substr(md5($model . '|' . $placeholder), 0, 10);
+    $selectedLabel = $selected !== '' ? ($options[$selected] ?? null) : null;
 @endphp
 
 <div
     x-data="{
         open: false,
         search: '',
-        value: @entangle($model).live,
+        value: @js($selected),
         options: @js($jsOptions),
         menuStyle: '',
         init() {
@@ -41,18 +41,13 @@
             const q = this.search.trim().toLowerCase();
             return q === '' ? this.options : this.options.filter(o => o.l.toLowerCase().includes(q));
         },
-        label() {
-            if (this.value === null || this.value === '') return null;
-            const found = this.options.find(o => o.v === String(this.value));
-            return found ? found.l : null;
-        },
         choose(v) {
-            // entangle(.live) pushes the new value to the Livewire property,
-            // and keeps the button label in sync when the server resets it
-            // (clear filters, applying a saved view, etc.).
             this.value = v;
             this.open = false;
             this.search = '';
+            // The visible label is rendered by Blade from the server value, so
+            // it also follows server-side resets (clear filters, saved view).
+            $wire.set(@js($model), v);
         }
     }"
     @keydown.escape.stop="open = false"
@@ -63,7 +58,7 @@
     <button type="button" x-ref="trigger" @click="open = !open"
             :aria-expanded="open ? 'true' : 'false'" aria-haspopup="listbox"
             class="w-full flex items-center justify-between gap-2 bg-zinc-950 border border-zinc-800 text-xs rounded-xl px-3 py-2.5 text-right min-h-[42px] focus:outline-none focus:ring-1 focus:ring-brand-500 hover:border-zinc-700">
-        <span x-text="label() || @js($placeholder)" :class="label() ? 'text-zinc-200' : 'text-zinc-500'" class="truncate"></span>
+        <span class="truncate {{ $selectedLabel ? 'text-zinc-200' : 'text-zinc-500' }}">{{ $selectedLabel ?? $placeholder }}</span>
         <svg class="w-3.5 h-3.5 shrink-0 text-zinc-500 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
         </svg>
