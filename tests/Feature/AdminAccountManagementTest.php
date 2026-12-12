@@ -35,6 +35,11 @@ class AdminAccountManagementTest extends TestCase
 
         config(['queue.default' => 'sync']);
 
+        // Default test behaviour: keep batches queued so the flow can be
+        // inspected and executed step by step. Individual tests opt into the
+        // inline execution threshold.
+        config(['accounts.bulk_sync_limit' => 0]);
+
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             foreach (['name', 'email', 'phone', 'password', 'role'] as $field) {
@@ -770,6 +775,51 @@ class AdminAccountManagementTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $customer->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'account_deleted', 'entity_id' => $account->id, 'entity' => 'account']);
         $this->assertDatabaseHas('users_activity', ['user_id' => $account->id]);
+    }
+
+    public function test_small_batch_runs_immediately_and_is_logged(): void
+    {
+        config(['accounts.bulk_sync_limit' => 25]);
+
+        $account = $this->makeAccount(['username' => 'inline_delete']);
+        $this->actingAsAdmin();
+
+        Livewire::test(AccountManager::class)
+            ->set('selectedIds', [(string) $account->id])
+            ->set('bulk.type', 'delete')
+            ->call('previewBulk')
+            ->call('confirmBulk');
+
+        $this->assertDatabaseMissing('accounts', ['id' => $account->id]);
+
+        $operation = AccountBulkOperation::latest('id')->first();
+        $this->assertSame(AccountBulkOperation::STATUS_COMPLETED, $operation->status);
+        $this->assertSame(1, $operation->succeeded);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'account_bulk_finished', 'entity_id' => $operation->id]);
+        $this->assertDatabaseHas('users_activity', ['user_id' => $account->id]);
+    }
+
+    public function test_pending_operation_can_be_executed_from_the_panel(): void
+    {
+        Queue::fake();
+
+        $account = $this->makeAccount(['is_enabled' => 0, 'group_id' => $this->l2tpGroup->id, 'service_group' => 'l2tp_cisco']);
+        $this->actingAsAdmin();
+
+        Livewire::test(AccountManager::class)
+            ->set('selectedIds', [(string) $account->id])
+            ->set('bulk.type', 'enable')
+            ->call('previewBulk')
+            ->call('confirmBulk');
+
+        $operation = AccountBulkOperation::latest('id')->first();
+        $this->assertSame(AccountBulkOperation::STATUS_PENDING, $operation->status);
+
+        Livewire::test(AccountManager::class)->call('runQueuedOperation', $operation->id);
+
+        $this->assertSame(AccountBulkOperation::STATUS_COMPLETED, $operation->fresh()->status);
+        $this->assertSame(1, (int) $account->fresh()->is_enabled);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'account_bulk_finished', 'entity_id' => $operation->id]);
     }
 
     public function test_manager_can_delete_a_single_account_from_the_panel(): void

@@ -609,9 +609,11 @@
             </header>
             <div class="flex-1 overflow-y-auto p-3 space-y-2">
                 @forelse($history as $operation)
-                    <button type="button" wire:click="openOperation({{ $operation->id }})" class="w-full text-right rounded-xl border border-zinc-800 bg-zinc-950 p-3 hover:border-brand-500/40">
+                    <div class="rounded-xl border border-zinc-800 bg-zinc-950 p-3">
                         <div class="flex items-center justify-between gap-2">
-                            <p class="text-[11px] font-bold text-zinc-100">{{ $operation->typeLabel() }}</p>
+                            <button type="button" wire:click="openOperation({{ $operation->id }})" class="flex-1 text-right">
+                                <p class="text-[11px] font-bold text-zinc-100">{{ $operation->typeLabel() }}</p>
+                            </button>
                             <span class="px-2 py-0.5 rounded-md text-[9px] font-bold border
                                 {{ $operation->status === 'completed' ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' : '' }}
                                 {{ $operation->status === 'failed' ? 'bg-rose-500/10 text-rose-300 border-rose-500/20' : '' }}
@@ -622,7 +624,13 @@
                         <p class="text-[9px] text-zinc-500 mt-1">
                             {{ PersianNumber::format($operation->succeeded) }} موفق • {{ PersianNumber::format($operation->failed) }} ناموفق • {{ $operation->created_at?->format('Y-m-d H:i') }}
                         </p>
-                    </button>
+                        @if(in_array($operation->status, [\App\Models\AccountBulkOperation::STATUS_PENDING, \App\Models\AccountBulkOperation::STATUS_RUNNING], true))
+                            <button type="button" wire:click="runQueuedOperation({{ $operation->id }})"
+                                    class="mt-2 w-full px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[10px] font-bold">
+                                اجرای فوری
+                            </button>
+                        @endif
+                    </div>
                 @empty
                     <p class="text-center text-[11px] text-zinc-500 py-8">عملیات گروهی ثبت نشده است.</p>
                 @endforelse

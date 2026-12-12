@@ -251,6 +251,18 @@
                     </div>
                 </div>
 
+                @if(! $operationSnapshot['finished'])
+                    <div class="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-2">
+                        <p class="text-[10px] text-amber-300 font-bold">این عملیات هنوز در صف است و تا روشن‌بودن Queue Worker اجرا نمی‌شود.</p>
+                        <p class="text-[9px] text-zinc-500 font-mono" dir="ltr">php artisan queue:work</p>
+                        <button type="button" wire:click="runQueuedOperation" wire:loading.attr="disabled"
+                                class="w-full px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px] font-black hover:bg-amber-500/25 disabled:opacity-50">
+                            <span wire:loading.remove wire:target="runQueuedOperation">اجرای فوری در همین درخواست</span>
+                            <span wire:loading wire:target="runQueuedOperation">در حال اجرا…</span>
+                        </button>
+                    </div>
+                @endif
+
                 @if($operationSnapshot['error'])
                     <p class="text-[11px] text-rose-300 bg-rose-500/5 border border-rose-500/20 rounded-xl p-3">{{ $operationSnapshot['error'] }}</p>
                 @endif

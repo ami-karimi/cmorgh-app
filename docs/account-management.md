@@ -204,3 +204,21 @@ viewport and, from 1024px up, offsets its **inline-start** edge by `--admin-nav-
 collapsed). In RTL inline-start is the physical **right** edge where the sidebar lives, so overlays stay
 inside the content container instead of covering or hiding behind the navigation (sidebar z-index is 80).
 `.admin-content-bottom` uses the same offset for the sticky bulk bar.
+
+## 16. Execution mode: inline for small batches, run-now for stuck operations
+
+`config/accounts.php` (`ACCOUNT_BULK_SYNC_LIMIT`, default 25) decides how a confirmed batch is executed:
+
+- **≤ 25 targets** run inside the same request. A "delete one account" or a small enable/disable therefore
+  finishes immediately, writes the per-account `users_activity` rows and the `account_bulk_finished` audit
+  row, and the success flash reports the counters. This is the recommended behaviour when no queue worker
+  runs on the machine.
+- **larger batches** are pushed to the queue (database driver in this deployment) and need
+  `php artisan queue:work`. The progress modal says so explicitly and exposes an **اجرای فوری** button that
+  executes the pending batch in the current request.
+- the history drawer lists pending/running batches with the same **اجرای فوری** button, so an operation that
+  was queued before the worker was started can still be completed.
+
+Every executed batch records: `account_bulk_created` + `account_bulk_finished` in `audit_logs`, one
+`users_activity` row per processed account (visible in the admin activity log), and the before/after snapshot
+per item in `account_bulk_items`.

@@ -31,6 +31,9 @@ class AccountBulkService
 
     public const CHUNK = 200;
 
+    /** Default for batches executed inside the request (see config/accounts.php). */
+    public const SYNC_LIMIT = 25;
+
     public const DAYS_MAX = 3650;
 
     public const GB_MAX = 10240;
@@ -269,6 +272,17 @@ class AccountBulkService
             'entity_id' => $operation->id,
             'ip' => request()->ip(),
         ]);
+
+        $targets = (int) $operation->previewed_count;
+        $syncLimit = (int) config('accounts.bulk_sync_limit', self::SYNC_LIMIT);
+
+        // Small batches run immediately: an admin deleting one service should
+        // not depend on a queue worker being up. Big batches stay async.
+        if ($targets > 0 && $targets <= $syncLimit) {
+            $this->run($operation);
+
+            return $operation->fresh();
+        }
 
         RunAccountBulkOperation::dispatch($operation->id);
 

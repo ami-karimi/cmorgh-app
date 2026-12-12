@@ -683,7 +683,44 @@ class AccountManager extends Component
         $this->selectedCustomerLabel = '';
         $this->customerSearch = '';
         $this->clearSelection();
-        $this->flash('success', 'عملیات گروهی در صف اجرا قرار گرفت.');
+
+        if ($operation->isFinished()) {
+            $this->flash(
+                $operation->failed > 0 ? 'error' : 'success',
+                'عملیات انجام شد: ' . $operation->succeeded . ' موفق، ' . $operation->failed . ' ناموفق، ' . $operation->skipped . ' رد‌شده.'
+            );
+        } else {
+            $this->flash('success', 'عملیات گروهی در صف اجرا قرار گرفت. برای اجرا باید Queue Worker روشن باشد یا از دکمه «اجرای فوری» استفاده کنید.');
+        }
+    }
+
+    /** Execute an operation that is still pending (queue worker down or disabled). */
+    public function runQueuedOperation(?int $id = null): void
+    {
+        Gate::authorize('accounts.manage');
+
+        $operation = ($id ?? $this->activeOperationId)
+            ? AccountBulkOperation::find($id ?? $this->activeOperationId)
+            : null;
+
+        if (! $operation || $operation->isFinished()) {
+            return;
+        }
+
+        try {
+            app(AccountBulkService::class)->run($operation);
+        } catch (\Throwable $e) {
+            $this->flash('error', 'اجرای عملیات ناموفق بود: ' . $e->getMessage());
+        }
+
+        $operation->refresh();
+        $this->activeOperationId = $operation->id;
+        $this->operationSnapshot = $this->operationState($operation);
+
+        $this->flash(
+            $operation->failed > 0 ? 'error' : 'success',
+            'عملیات اجرا شد: ' . $operation->succeeded . ' موفق، ' . $operation->failed . ' ناموفق، ' . $operation->skipped . ' رد‌شده.'
+        );
     }
 
     public function cancelBulk(): void
