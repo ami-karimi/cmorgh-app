@@ -29,7 +29,8 @@ class NotifyV2RayAlertsCommand extends Command
 
         $base = Accounts::query()
             ->where('service_group', 'v2ray')
-            ->where('is_enabled', 1);
+            ->where('is_enabled', 1)
+            ->whereHas('v2rayClient', fn ($q) => $q->where('sync_state', 'active'));
 
         $today = now()->toDateString();
         $days = max(1, (int) config('v2ray.near_expiry_days', 3));
