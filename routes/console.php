@@ -58,6 +58,12 @@ Schedule::command('vpn:xui-cleanup')
     ->onOneServer()
     ->appendOutputTo(storage_path('logs/v2ray_cleanup.log'));
 
+// Per-user/agent V2Ray expiry and traffic alerts (in-app + Telegram DM).
+Schedule::command('v2ray:notify-alerts')
+    ->dailyAt('09:00')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('vpn:sync-radius-usage')
     ->everyMinute()
     ->withoutOverlapping()

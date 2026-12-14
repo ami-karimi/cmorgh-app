@@ -201,6 +201,117 @@ class Provisioner
         return $result;
     }
 
+    /**
+     * Move an active client to another allowed inbound/server of the same
+     * plan with a compensating rollback: the new client is created first,
+     * then the old one is deleted, and if that deletion fails the new client
+     * is removed so the account stays on its previous server.
+     */
+    public function migrate(Accounts $account, XuiInbound $inbound): XuiResult
+    {
+        $group = $account->group;
+        if (! $group) {
+            return XuiResult::fail('پلن سرویس یافت نشد.');
+        }
+
+        if (! PlanCatalog::allowedInbounds($group)->contains('id', $inbound->id)) {
+            return XuiResult::fail('Inbound انتخاب‌شده برای این پلن V2Ray مجاز نیست.');
+        }
+
+        $mapping = XuiClient::where('account_id', $account->id)->first();
+        if (! $mapping || $mapping->sync_state !== 'active') {
+            return XuiResult::fail('این سرویس روی پنل فعال نیست و امکان تغییر سرور ندارد.');
+        }
+
+        if ((int) $mapping->xui_inbound_id === (int) $inbound->id) {
+            return XuiResult::fail('کلاینت هم‌اکنون روی همین سرور/Inbound قرار دارد.');
+        }
+
+        $oldServer = $mapping->server;
+        $server = $inbound->server;
+
+        if (! $oldServer || ! $server) {
+            return XuiResult::fail('سرور فعلی یا مقصد کلاینت یافت نشد.');
+        }
+
+        if (! $server->is_enabled || ! $server->is_saleable) {
+            return XuiResult::fail('سرور مقصد فعال یا قابل فروش نیست.');
+        }
+
+        $settings = PlanCatalog::settingsFor($group);
+
+        $payload = [
+            'email' => $mapping->email,
+            'id' => $mapping->client_uuid ?: ClientIdentity::uuid($account),
+            'password' => $mapping->password ?: ClientIdentity::password(),
+            'subId' => $mapping->sub_id,
+            'totalGB' => Units::nonNegative((int) $account->max_usage),
+            'expiryTime' => Units::expiryMs($account->expire_date),
+            'enable' => true,
+            'limitIp' => (int) $settings->limit_ip,
+            'flow' => (string) ($settings->flow ?? ''),
+            'comment' => 'arta:' . $account->id,
+        ];
+
+        $targetClient = new XuiPanelClient($server);
+        $created = $targetClient->createClient((int) $inbound->remote_id, $payload);
+
+        if (! $created->ok) {
+            // The identity is deterministic; adopt an existing client if the
+            // request timed out after the panel had already created it.
+            $probe = $targetClient->client($mapping->email);
+            if (! ($probe->ok && is_array($probe->data['client'] ?? null))) {
+                return XuiResult::fail('ایجاد کلاینت روی سرور مقصد ناموفق بود: ' . $created->message);
+            }
+        }
+
+        $deleted = (new XuiPanelClient($oldServer))->deleteClient($mapping->email);
+        if (! $deleted->ok) {
+            try {
+                $targetClient->deleteClient($mapping->email);
+            } catch (\Throwable) {
+            }
+
+            return XuiResult::fail('حذف کلاینت از سرور قبلی ناموفق بود؛ تغییر سرور لغو شد: ' . $deleted->message);
+        }
+
+        $mapping->forceFill([
+            'xui_server_id' => $server->id,
+            'xui_inbound_id' => $inbound->id,
+            'protocol' => (string) $inbound->protocol,
+            'flow' => (string) ($settings->flow ?? ''),
+            'limit_ip' => (int) $settings->limit_ip,
+            'carried_up' => $mapping->totalUp(),
+            'carried_down' => $mapping->totalDown(),
+            'last_up' => 0,
+            'last_down' => 0,
+            'remote_enable' => true,
+            'sync_state' => 'active',
+            'sync_error' => null,
+            'last_synced_at' => now(),
+        ])->save();
+
+        $account->forceFill([
+            'uuid_v2ray' => $mapping->client_uuid,
+            'v2ray_id' => (int) $inbound->remote_id,
+            'v2ray_location' => $server->id,
+            'v2ray_u_id' => $mapping->id,
+            'protocol_v2ray' => (string) $inbound->protocol,
+            'port_v2ray' => (string) $inbound->port,
+            'remark_v2ray' => (string) $inbound->remark,
+        ])->save();
+
+        $oldServer->forgetCapacityCache();
+        $server->forgetCapacityCache();
+        $mapping->refresh();
+
+        return XuiResult::ok([
+            'client' => $mapping,
+            'inbound' => $inbound,
+            'server' => $server,
+        ], 'سرویس V2Ray با موفقیت به سرور مقصد منتقل شد.');
+    }
+
     /** Pull counters and enabled state from the panel into the mapping/account. */
     public function refresh(XuiClient $mapping): XuiResult
     {

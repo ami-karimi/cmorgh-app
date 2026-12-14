@@ -62,7 +62,8 @@ class BotMenuService
                 KeyboardButton::make('➕ صدور اکانت جدید')
             )
             ->addRow(
-                KeyboardButton::make('🛒 سفارشات در انتظار')
+                KeyboardButton::make('🛒 سفارشات در انتظار'),
+                KeyboardButton::make('🟣 مدیریت V2Ray')
             )
             ->addRow(
                 KeyboardButton::make('🌐 ورود به پنل مدیریت'),
@@ -89,7 +90,8 @@ class BotMenuService
                 KeyboardButton::make('💰 موجودی ولت')
             )
             ->addRow(
-                KeyboardButton::make('🛒 سفارشات فروشگاه')
+                KeyboardButton::make('🛒 سفارشات فروشگاه'),
+                KeyboardButton::make('🟣 سرویس‌های V2Ray')
             )
             ->addRow(
                 KeyboardButton::make('🔑 دریافت کد دعوت'),
@@ -251,8 +253,11 @@ class BotMenuService
                 KeyboardButton::make('📞 ارتباط با پشتیبان')
             )
             ->addRow(
-                KeyboardButton::make('🌐 ورود به پنل کاربری'),
+                KeyboardButton::make('🟣 سرویس‌های V2Ray'),
                 KeyboardButton::make('🛍 سفارش سرویس جدید')
+            )
+            ->addRow(
+                KeyboardButton::make('🌐 ورود به پنل کاربری')
             )
             ->addRow(
                 KeyboardButton::make('🚪 خروج از حساب کاربری')

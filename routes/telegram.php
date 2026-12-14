@@ -108,3 +108,10 @@ $bot->onText('💳 موجودی ولت', AgentWalletHandler::class);
 
 $bot->onCallbackQueryData('admin_orders', [\App\Telegram\Handlers\AdminStoreOrderHandler::class, 'startReview']);
 $bot->onCallbackQueryData('admin_handle_order:{id}:{action}', [\App\Telegram\Handlers\AdminStoreOrderHandler::class, 'handle']);
+
+// ==========================================
+// ۶. مدیریت و فروش سرویس‌های V2Ray (ادمین، نماینده، زیرنماینده، کاربر)
+// ==========================================
+$bot->onText('🟣 مدیریت V2Ray', [\App\Telegram\Handlers\V2RayHandler::class, 'open']);
+$bot->onText('🟣 سرویس‌های V2Ray', [\App\Telegram\Handlers\V2RayHandler::class, 'open']);
+$bot->onCallbackQueryData('v2r:{payload}', [\App\Telegram\Handlers\V2RayHandler::class, 'handleCallback']);

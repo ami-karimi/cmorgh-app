@@ -8,10 +8,10 @@ class ActivityLogger
     /**
      * ثبت یک رخداد جدید در سیستم
      */
-    public static function log($userId, $content, $adminView = 0, $agentView = 0)
+    public static function log($userId, $content, $adminView = 0, $agentView = 0, ?int $by = null)
     {
         UserActivity::create([
-            'by' => auth()->check() ? auth()->id() : 0,
+            'by' => $by ?? (auth()->check() ? auth()->id() : 0),
             'user_id' => $userId,
             'content' => $content,
             'admin_view' => $adminView,

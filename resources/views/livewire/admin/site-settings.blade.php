@@ -133,6 +133,14 @@
                         </label>
                     </div>
 
+                    <div class="p-5 bg-zinc-950/50 border border-zinc-800/80 rounded-2xl">
+                        <div class="mb-2">
+                            <h4 class="text-white font-bold text-sm mb-1">قیمت هر گیگابایت ترافیک اضافه V2Ray</h4>
+                            <p class="text-[11px] text-zinc-500">مبلغ به تومان؛ در صورت صفر بودن، خرید ترافیک اضافه در ربات غیرفعال است.</p>
+                        </div>
+                        <input wire:model="v2ray_extra_traffic_price_per_gb" type="number" min="0" step="1000" dir="ltr" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-zinc-200" placeholder="0">
+                    </div>
+
                     <div class="p-5 mt-4 bg-rose-500/5 border border-rose-500/20 rounded-2xl flex items-center justify-between">
                         <div>
                             <h4 class="text-rose-400 font-bold text-sm mb-1">فعال‌سازی حالت تعمیرات</h4>

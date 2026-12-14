@@ -83,7 +83,7 @@ class AccountProvisioningService
             'exp_val_minute'=> $expiry['exp_val_minute'],
             'max_usage'     => $maxUsageBytes,
             'speed_limit'   => $group->mikrotik_speed ?? null,
-            'wg_server_id'  => $finalWgServerId,
+            'wg_server_id'  => $finalWgServerId ?? 0,
         ];
 
         $userData = [
@@ -102,9 +102,9 @@ class AccountProvisioningService
     /**
      * ایجاد یکپارچه یوزر لاگین و اکانت VPN
      */
-    public function createFullAccount(array $userData, array $configData, $existingUserId = null, $payFromAgentWallet = true, $payFromUserWallet = true, ?int $customerPriceOverride = null)
+    public function createFullAccount(array $userData, array $configData, $existingUserId = null, $payFromAgentWallet = true, $payFromUserWallet = true, ?int $customerPriceOverride = null, ?int $v2rayInboundId = null)
     {
-        return DB::transaction(function () use ($userData, $configData, $existingUserId, $payFromAgentWallet, $payFromUserWallet, $customerPriceOverride) {
+        return DB::transaction(function () use ($userData, $configData, $existingUserId, $payFromAgentWallet, $payFromUserWallet, $customerPriceOverride, $v2rayInboundId) {
 
 
             if ($existingUserId) {
@@ -161,7 +161,15 @@ class AccountProvisioningService
             // technical mapping. A failure here throws, so the surrounding
             // transaction rolls the account and the wallet entries back.
             if ($configData['service_group'] === 'v2ray') {
-                app(\App\Modules\V2ray\Services\Provisioner::class)->provision($account, $find_group);
+                $inbound = null;
+                if ($v2rayInboundId) {
+                    $inbound = \App\Modules\V2ray\Models\XuiInbound::with('server')->find($v2rayInboundId);
+                    if (! $inbound || ! \App\Modules\V2ray\Services\PlanCatalog::allowedInbounds($find_group)->contains('id', $inbound->id)) {
+                        throw new \RuntimeException('Inbound انتخاب‌شده برای این پلن V2Ray مجاز نیست.');
+                    }
+                }
+
+                app(\App\Modules\V2ray\Services\Provisioner::class)->provision($account, $find_group, $inbound);
             }
 
             ActivityLogger::log($account->id, "اکانت VPN و دسترسی ورود به پنل برای {$account->username} با موفقیت صادر شد.");

@@ -27,4 +27,10 @@ return [
     // How often a subscription refresh may hit the panel for fresh counters.
     'subscription_refresh_seconds' => env('XUI_SUB_REFRESH_SECONDS', 30),
     'profile_update_interval' => env('XUI_PROFILE_UPDATE_INTERVAL', 12),
+
+    // Telegram bot / V2Ray sales add-ons.
+    'extra_traffic_price_per_gb' => (int) env('V2RAY_EXTRA_TRAFFIC_PRICE_PER_GB', 0),
+    'near_expiry_days' => (int) env('V2RAY_NEAR_EXPIRY_DAYS', 3),
+    'low_volume_ratio' => (float) env('V2RAY_LOW_VOLUME_RATIO', 0.1),
+    'bot_per_page' => (int) env('V2RAY_BOT_PER_PAGE', 6),
 ];

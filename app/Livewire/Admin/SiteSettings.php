@@ -27,6 +27,7 @@ class SiteSettings extends Component
     public $create_wg_account;
     public $create_op_account;
     public $create_v2_account;
+    public $v2ray_extra_traffic_price_per_gb;
     public $maintenance_mode;
 
     // متغیرهای مربوط به فایل
@@ -42,6 +43,7 @@ class SiteSettings extends Component
         $this->create_wg_account = (bool) Setting::get('CREATE_WG_ACCOUNT', 1);
         $this->create_op_account = (bool) Setting::get('CREATE_OP_ACCOUNT', 1);
         $this->create_v2_account = (bool) Setting::get('CREATE_V2_ACCOUNT', 0);
+        $this->v2ray_extra_traffic_price_per_gb = (int) Setting::get('V2RAY_EXTRA_TRAFFIC_PRICE_PER_GB', config('v2ray.extra_traffic_price_per_gb', 0));
 
         $this->maintenance_mode = (bool) Setting::get('MAINTENANCE_MODE', 0);
         $this->telegram_support = Setting::get('TELEGRAM_SUPPORT', 'https://t.me/');
@@ -53,6 +55,7 @@ class SiteSettings extends Component
         $this->validate([
             'site_title' => 'required|string|max:255',
             'logo' => 'nullable|image|max:2048',
+            'v2ray_extra_traffic_price_per_gb' => 'nullable|numeric|min:0',
         ]);
 
         if ($this->logo) {
@@ -68,6 +71,7 @@ class SiteSettings extends Component
         Setting::set('CREATE_WG_ACCOUNT', $this->create_wg_account ? '1' : '0', 'general', 'public');
         Setting::set('CREATE_OP_ACCOUNT', $this->create_op_account ? '1' : '0', 'general', 'public');
         Setting::set('CREATE_V2_ACCOUNT', $this->create_v2_account ? '1' : '0', 'general', 'public');
+        Setting::set('V2RAY_EXTRA_TRAFFIC_PRICE_PER_GB', (string) max(0, (int) $this->v2ray_extra_traffic_price_per_gb), 'general', 'public');
 
         Setting::set('MAINTENANCE_MODE', $this->maintenance_mode ? '1' : '0', 'general', 'public');
         Setting::set('TELEGRAM_SUPPORT', $this->telegram_support, 'general', 'public');
