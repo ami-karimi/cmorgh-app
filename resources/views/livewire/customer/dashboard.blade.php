@@ -769,6 +769,7 @@
                 <form wire:submit.prevent="requestRecharge" class="p-6 space-y-5">
 
                     {{-- ==================== BANK INFO ==================== --}}
+                    @if($bankInfo)
                     <div class="bg-blue-50 dark:bg-blue-500/10 border border-blue-200/50 dark:border-blue-500/20 rounded-xl p-4 space-y-2">
                         <div class="flex items-center gap-2 mb-2">
                             <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
@@ -777,8 +778,8 @@
                         <div class="flex items-center justify-between text-sm">
                             <span class="text-blue-600 dark:text-blue-400 font-bold text-[11px]">شماره کارت:</span>
                             <div class="flex items-center gap-2">
-                                <span class="font-mono-digit font-black text-blue-900 dark:text-blue-100 text-sm" dir="ltr">{{ $bankInfo['card_number'] ?? '6037-9918-1234-5678' }}</span>
-                                <button x-data="{ copied: false }" @click="navigator.clipboard.writeText('{{ $bankInfo['card_number'] ?? '6037991812345678' }}'); copied = true; setTimeout(() => copied = false, 1500)" class="p-1 rounded text-blue-400 hover:text-blue-600 dark:hover:text-blue-300 transition-colors" title="کپی شماره کارت">
+                                <span class="font-mono-digit font-black text-blue-900 dark:text-blue-100 text-sm" dir="ltr">{{ $bankInfo['card_number'] }}</span>
+                                <button x-data="{ copied: false }" @click="navigator.clipboard.writeText('{{ $bankInfo['card_number'] }}'); copied = true; setTimeout(() => copied = false, 1500)" class="p-1 rounded text-blue-400 hover:text-blue-600 dark:hover:text-blue-300 transition-colors" title="کپی شماره کارت">
                                 <span x-show="!copied">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                                 </span>
@@ -788,11 +789,11 @@
                         </div>
                         <div class="flex items-center justify-between text-sm border-t border-blue-200/50 dark:border-blue-500/20 pt-2">
                             <span class="text-blue-600 dark:text-blue-400 font-bold text-[11px]">صاحب حساب:</span>
-                            <span class="font-bold text-blue-900 dark:text-blue-100 text-sm">{{ $bankInfo['owner'] ?? 'علی‌رضا محمدی' }}</span>
+                            <span class="font-bold text-blue-900 dark:text-blue-100 text-sm">{{ $bankInfo['owner'] ?? '—' }}</span>
                         </div>
                         <div class="flex items-center justify-between text-sm">
                             <span class="text-blue-600 dark:text-blue-400 font-bold text-[11px]">بانک:</span>
-                            <span class="font-bold text-blue-900 dark:text-blue-100 text-sm">{{ $bankInfo['bank_name'] ?? 'بانک ملی' }}</span>
+                            <span class="font-bold text-blue-900 dark:text-blue-100 text-sm">{{ $bankInfo['bank_name'] ?? '—' }}</span>
                         </div>
                         @if(isset($bankInfo['shaba']) && !empty($bankInfo['shaba']))
                             <div class="flex items-center justify-between text-sm border-t border-blue-200/50 dark:border-blue-500/20 pt-2">
@@ -801,6 +802,10 @@
                             </div>
                         @endif
                     </div>
+
+                    @else
+                        <p role="status" class="text-xs text-zinc-500">شماره کارتی برای واریز ثبت نشده است؛ با پشتیبانی یا نماینده خود تماس بگیرید.</p>
+                    @endif
 
                     {{-- Amount with quick select --}}
                     <div>

@@ -445,41 +445,27 @@ class Dashboard extends Component
 
     private function getBankInfo()
     {
-        $user = auth()->user();
-        $bankAccount = null;
+        $query = AgentBankAccount::where('is_show', 1)
+            ->where('type', 'card')
+            ->whereNotNull('card_number')
+            ->where('card_number', '!=', '');
 
-        if ($user->creator) {
-            $bankAccount = AgentBankAccount::where('user_id', $user->creator)
-                ->where('is_show', 1)
-                ->where('type', 'card')
-                ->first();
+        if ($agentId = auth()->user()->paymentAgentId()) {
+            $query->where('user_id', $agentId);
+        } else {
+            $query->whereHas('user', fn ($user) => $user->whereIn('role', ['manager', 'admin']));
         }
 
-        if (!$bankAccount) {
-            $bankAccount = AgentBankAccount::whereHas('user', function($query) {
-                $query->where('role', 'manager');
-            })
-                ->where('is_show', 1)
-                ->orderBy('id', 'asc')
-                ->first();
+        $bankAccount = $query->orderBy('id')->first();
+        if (! $bankAccount) {
+            return null;
         }
 
-        // اگر حسابی پیدا شد، اطلاعات را برگردان، در غیر این صورت مقدار پیش‌فرض
-        if ($bankAccount) {
-            return [
-                'card_number' => $bankAccount->card_number ?? '',
-                'owner'       => $bankAccount->account_name ?? '',
-                'bank_name'   => $bankAccount->bank_name ?? '',
-                'shaba'       => $bankAccount->sheba_number ?? '',
-            ];
-        }
-
-        // مقدار پیش‌فرض (در صورتی که هیچ حسابی پیدا نشود)
         return [
-            'card_number' => '***-****-****-****',
-            'owner'       => '****',
-            'bank_name'   => '***',
-            'shaba'       => '***',
+            'card_number' => $bankAccount->card_number,
+            'owner' => $bankAccount->account_name,
+            'bank_name' => $bankAccount->bank_name,
+            'shaba' => $bankAccount->sheba_number,
         ];
     }
 
