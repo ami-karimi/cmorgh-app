@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Accounts;
 use App\Models\Financial;
+use App\Models\Group;
 use App\Models\StoreOrder;
 use App\Models\User;
+use App\Services\Renewal\RenewalService;
 use Illuminate\Support\Facades\DB;
 
 class OrderFulfillmentService
@@ -72,12 +74,46 @@ class OrderFulfillmentService
                         'description'=>'هزینه عمده سفارش #'.$order->id, 'store_order_id'=>$order->id, 'entry_kind'=>'agent_cost',
                     ]);
                 }
-                $service = app(AccountProvisioningService::class);
-                $data = $service->prepareAccountData($group, $user, $order->phone);
-                // Customer paid the exact order price already; do NOT call the old cascade debit again.
-                $provisioningStarted = true;
-                $account = $service->createFullAccount($data['userData'], $data['configData'], $user->id, false, false);
-                if (!$account instanceof Accounts) { throw new \RuntimeException('صدور اکانت نتیجه معتبر برنگرداند.'); }
+                if ($order->renewal_account_id) {
+                    // Renewal order: extend the customer's existing service; never issue a new account.
+                    $account = Accounts::whereKey($order->renewal_account_id)->lockForUpdate()->first();
+                    if (! $account) { throw new \RuntimeException('سرویس انتخاب‌شده برای تمدید یافت نشد.'); }
+                    if (! DB::table('user_accounts')->where('user_id', $user->id)->where('account_id', $account->id)->exists()) {
+                        throw new \RuntimeException('سرویس انتخاب‌شده برای تمدید متعلق به سفارش‌دهنده نیست.');
+                    }
+                    if (Group::normalizeServiceGroup($account->service_group) !== $group->resolvedServiceGroup()) {
+                        throw new \RuntimeException('پلن سفارش با نوع سرویس فعلی سرویس انتخاب‌شده سازگار نیست؛ تمدید انجام نشد.');
+                    }
+                    $renewal = app(RenewalService::class);
+                    $renewalOptions = [
+                        'protocol' => $group->resolvedServiceGroup(),
+                        'plan_type' => $group->planType(),
+                        'source' => 'store_order',
+                        'prepaid_order' => true,
+                        'request_token' => 'order-' . $order->id,
+                    ];
+                    $renewalQuote = $renewal->quote($account, $group, $user, $renewalOptions);
+                    if (! $renewalQuote['allowed']) {
+                        throw new \RuntimeException($renewalQuote['errors'][0] ?? 'اطلاعات تمدید سفارش معتبر نیست.');
+                    }
+                    if ($renewalQuote['migration']) {
+                        throw new \RuntimeException('تمدید سفارش فقط برای پلن هم‌نوع سرویس فعلی مجاز است.');
+                    }
+                    // Customer already paid the order price; the reseller chain was debited above.
+                    $provisioningStarted = true;
+                    $renewResult = $renewal->executePrepaid($account, $group, $user, $renewalOptions);
+                    if (! ($renewResult['status'] ?? false)) {
+                        throw new \RuntimeException($renewResult['message'] ?? 'تمدید سرویس ناموفق بود.');
+                    }
+                    $account = $renewResult['account'] ?? $account->fresh();
+                } else {
+                    $service = app(AccountProvisioningService::class);
+                    $data = $service->prepareAccountData($group, $user, $order->phone);
+                    // Customer paid the exact order price already; do NOT call the old cascade debit again.
+                    $provisioningStarted = true;
+                    $account = $service->createFullAccount($data['userData'], $data['configData'], $user->id, false, false);
+                    if (!$account instanceof Accounts) { throw new \RuntimeException('صدور اکانت نتیجه معتبر برنگرداند.'); }
+                }
                 $order->update(['account_id'=>$account->id, 'status'=>'approved', 'fulfillment_state'=>'completed', 'fulfillment_error'=>null]);
             });
             return true;

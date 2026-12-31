@@ -9,10 +9,20 @@ class StoreOrder extends Model
     protected $table = 'store_orders';
 
     protected $fillable = [
-        'agent_id','user_id', 'group_id', 'phone', 'email', 'price', 'receipt_image', 'status','account_id', 'payment_method', 'original_price', 'discount_amount', 'promotion_id', 'paid_at', 'fulfillment_state', 'fulfillment_error', 'fulfillment_started_at', 'checkout_key', 'agent_costs'
+        'agent_id','user_id', 'group_id', 'phone', 'email', 'price', 'receipt_image', 'status','account_id', 'renewal_account_id', 'payment_method', 'original_price', 'discount_amount', 'promotion_id', 'paid_at', 'fulfillment_state', 'fulfillment_error', 'fulfillment_started_at', 'checkout_key', 'agent_costs'
     ];
 
     protected $casts = ['paid_at'=>'datetime', 'fulfillment_started_at'=>'datetime', 'agent_costs'=>'array'];
+
+    public function getIsRenewalAttribute(): bool
+    {
+        return ! empty($this->renewal_account_id);
+    }
+
+    public function getOrderKindLabelAttribute(): string
+    {
+        return $this->is_renewal ? 'تمدید سرویس' : 'سرویس جدید';
+    }
 
     public function getCanRetryFulfillmentAttribute(): bool
     {
@@ -33,7 +43,7 @@ class StoreOrder extends Model
                 'processing' => 'پرداخت تأیید شد؛ در حال صدور',
                 default => 'پرداخت تأیید شده',
             },
-            'approved' => $this->account_id ? 'اکانت صادر شده' : 'تأیید شده',
+            'approved' => $this->renewal_account_id ? 'سرویس تمدید شد' : ($this->account_id ? 'اکانت صادر شده' : 'تأیید شده'),
             'rejected' => 'رد شده',
             'cancelled' => 'لغو شده',
             'refunded' => 'هزینه برگشت داده شد',
@@ -71,6 +81,11 @@ class StoreOrder extends Model
     public function account()
     {
         return $this->belongsTo(Accounts::class, 'account_id');
+    }
+
+    public function renewalAccount()
+    {
+        return $this->belongsTo(Accounts::class, 'renewal_account_id');
     }
 
 }

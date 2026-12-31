@@ -309,6 +309,10 @@ class RenewalService
             return ['status' => false, 'message' => $initialQuote['errors'][0] ?? 'اطلاعات تمدید معتبر نیست.'];
         }
 
+        if ($this->isPrepaidOrder($options) && $initialQuote['migration']) {
+            return ['status' => false, 'message' => 'تمدید از طریق سفارش فقط برای پلن هم‌نوع سرویس فعلی مجاز است.'];
+        }
+
         if ($initialQuote['migration'] && empty($options['confirm_migration'])) {
             return [
                 'status' => false,
@@ -421,6 +425,24 @@ class RenewalService
 
             return ['status' => false, 'message' => $e->getMessage() ?: 'خطای سیستمی در تمدید سرویس.'];
         }
+    }
+
+    /**
+     * Renew an existing service as part of an already-paid store order. The
+     * order payment already debited the customer (and the order fulfillment
+     * handles the reseller chain), so no wallet charge happens here.
+     */
+    public function executePrepaid(Accounts $account, Group $group, User $actor, array $options = []): array
+    {
+        $options['source'] = 'store_order';
+        $options['prepaid_order'] = true;
+
+        return $this->execute($account, $group, $actor, $options);
+    }
+
+    protected function isPrepaidOrder(array $options): bool
+    {
+        return ($options['source'] ?? '') === 'store_order' && ! empty($options['prepaid_order']);
     }
 
     protected function executeRenewal(Accounts $account, Group $group, User $actor, array $quote, array $options): array
@@ -819,6 +841,10 @@ class RenewalService
      */
     protected function paymentPolicy(User $actor, array $options): array
     {
+        if ($this->isPrepaidOrder($options)) {
+            return [false, false];
+        }
+
         $role = $this->access->roleKey($actor);
 
         if ($role === 'customer') {
@@ -883,9 +909,10 @@ class RenewalService
         }
 
         $role = $this->access->roleKey($actor);
+        $prepaid = $this->isPrepaidOrder($options);
         $defaults = [
-            'pay_from_user_wallet' => $role === 'customer' || $role === 'reseller',
-            'pay_from_agent_wallet' => $role === 'customer' || $role === 'reseller',
+            'pay_from_user_wallet' => ! $prepaid && ($role === 'customer' || $role === 'reseller'),
+            'pay_from_agent_wallet' => ! $prepaid && ($role === 'customer' || $role === 'reseller'),
         ];
 
         $payUser = (bool) ($options['pay_from_user_wallet'] ?? $defaults['pay_from_user_wallet']);

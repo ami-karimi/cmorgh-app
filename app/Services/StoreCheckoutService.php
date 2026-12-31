@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Accounts;
 use App\Models\Financial;
 use App\Models\Group;
 use App\Models\StoreOrder;
 use App\Models\User;
+use App\Services\Renewal\RenewalService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -34,10 +36,10 @@ class StoreCheckoutService
         return $quote;
     }
 
-    public function create(User $user, int $groupId, ?int $sellerId, string $method, string $key, ?string $code = null, ?string $receipt = null, ?string $expectedAccount = null, ?int $expectedPrice = null): StoreOrder
+    public function create(User $user, int $groupId, ?int $sellerId, string $method, string $key, ?string $code = null, ?string $receipt = null, ?string $expectedAccount = null, ?int $expectedPrice = null, ?int $renewAccountId = null): StoreOrder
     {
         if (!in_array($method, ['wallet', 'bank', 'receipt'], true)) { $this->fail('روش پرداخت معتبر نیست.'); }
-        $order = DB::transaction(function () use ($user, $groupId, $sellerId, $method, $key, $code, $receipt, $expectedAccount, $expectedPrice) {
+        $order = DB::transaction(function () use ($user, $groupId, $sellerId, $method, $key, $code, $receipt, $expectedAccount, $expectedPrice, $renewAccountId) {
             $user = User::lockForUpdate()->findOrFail($user->id);
             $old = StoreOrder::where('checkout_key', $key)->first();
             if ($old) {
@@ -52,8 +54,10 @@ class StoreCheckoutService
                 $this->fail('پرداخت خودکار به حساب بانکی پیکربندی‌شده و حداقل ۱٬۰۰۰ تومان نیاز دارد؛ برای سفارش رایگان از کیف پول استفاده کنید.');
             }
             if ($method === 'receipt' && !$receipt) { $this->fail('فیش واریزی الزامی است.'); }
+            $group = Group::findOrFail($groupId);
+            $renewAccount = $renewAccountId ? $this->validateRenewalTarget($user, $group, (int) $renewAccountId) : null;
             $order = StoreOrder::create([
-                'user_id'=>$user->id, 'agent_id'=>(int) ($sellerId ?: 0), 'group_id'=>$groupId,
+                'user_id'=>$user->id, 'agent_id'=>(int) ($sellerId ?: 0), 'group_id'=>$groupId, 'renewal_account_id'=>$renewAccount?->id,
                 'phone'=>$user->phone, 'email'=>$user->email, 'price'=>$quote['total'],
                 'original_price'=>$quote['original'], 'discount_amount'=>$quote['discount'], 'promotion_id'=>$quote['promotion_id'],
                 'agent_costs'=>$this->snapshotAgentCosts($sellerId, Group::findOrFail($groupId)),
@@ -146,6 +150,39 @@ class StoreCheckoutService
             ]);
             $order->update(['status'=>'refunded', 'fulfillment_state'=>'refunded']);
         }, 3);
+    }
+
+    private function validateRenewalTarget(User $user, Group $group, int $accountId): Accounts
+    {
+        $account = Accounts::find($accountId);
+        if (! $account || ! DB::table('user_accounts')->where('user_id', $user->id)->where('account_id', $account->id)->exists()) {
+            $this->fail('سرویس انتخاب‌شده برای تمدید متعلق به این حساب نیست.');
+        }
+
+        if (Group::normalizeServiceGroup($account->service_group) !== $group->resolvedServiceGroup()) {
+            $this->fail('این پلن با نوع سرویس فعلی سرویس انتخاب‌شده سازگار نیست؛ برای تمدید، پلن هم‌نوع انتخاب کنید.');
+        }
+
+        if ((int) $group->is_enabled !== 1) {
+            $this->fail('پلن انتخاب‌شده فعال یا قابل فروش نیست.');
+        }
+
+        $quote = app(RenewalService::class)->quote($account, $group, $user, [
+            'protocol' => $group->resolvedServiceGroup(),
+            'plan_type' => $group->planType(),
+            'source' => 'store_order',
+            'prepaid_order' => true,
+        ]);
+
+        if (! $quote['allowed']) {
+            $this->fail($quote['errors'][0] ?? 'این سرویس در حال حاضر قابل تمدید نیست.');
+        }
+
+        if ($quote['migration']) {
+            $this->fail('تمدید از طریق فروشگاه فقط برای پلن هم‌نوع سرویس فعلی مجاز است.');
+        }
+
+        return $account;
     }
 
     private function snapshotAgentCosts(?int $sellerId, Group $group): array

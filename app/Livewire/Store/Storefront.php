@@ -59,6 +59,12 @@ class Storefront extends Component
 
     public $discountAmount = 0;
 
+    public $orderMode = 'new';
+
+    public $renewalAccountId = null;
+
+    public $confirmNewService = false;
+
     #[Locked] public $checkoutKey = '';
 
     #[Locked] public $pendingOrderId = null;
@@ -176,8 +182,38 @@ class Storefront extends Component
         $this->couponCode = '';
         $this->discountAmount = 0;
         $this->checkoutKey = (string) Str::uuid();
+        $this->orderMode = 'new';
+        $this->renewalAccountId = null;
+        $this->confirmNewService = false;
+        $this->resetValidation();
         $this->refreshQuote();
         $this->step = 2;
+    }
+
+    /** Services owned by the customer that can be renewed with the selected plan. */
+    public function eligibleRenewalAccounts()
+    {
+        if (! auth()->check() || ! $this->selectedPlan) {
+            return collect();
+        }
+        $protocol = $this->selectedPlan->resolvedServiceGroup();
+
+        return auth()->user()->vpnAccounts()->with('group')->get()
+            ->filter(fn ($account) => Group::normalizeServiceGroup($account->service_group) === $protocol)
+            ->values();
+    }
+
+    public function updatedOrderMode($value): void
+    {
+        if ($value !== 'renew') {
+            $this->renewalAccountId = null;
+        }
+        $this->resetValidation();
+    }
+
+    public function updatedRenewalAccountId(): void
+    {
+        $this->resetValidation();
     }
 
     private function refreshQuote(): void
@@ -221,7 +257,24 @@ class Storefront extends Component
         if (! auth()->check()) {
             return redirect()->route('login');
         }
+        $this->resetValidation();
         $this->refreshQuote();
+        if ($this->eligibleRenewalAccounts()->isNotEmpty()) {
+            if ($this->orderMode === 'renew') {
+                $target = (int) $this->renewalAccountId;
+                if (! $target || ! $this->eligibleRenewalAccounts()->contains('id', $target)) {
+                    $this->addError('renewal', 'لطفاً سرویس مورد نظر برای تمدید را انتخاب کنید.');
+                    return;
+                }
+            } elseif (! $this->confirmNewService) {
+                $this->addError('renewal', 'شما سرویس سازگار دارید؛ برای تمدید همان سرویس را انتخاب کنید یا صدور اکانت جدید را تأیید کنید.');
+                return;
+            }
+        } else {
+            $this->orderMode = 'new';
+            $this->renewalAccountId = null;
+            $this->confirmNewService = false;
+        }
         $this->step = 3;
     }
 
@@ -247,6 +300,7 @@ class Storefront extends Component
 
         try {
             $bank = $this->resolveBank();
+            $renewAccountId = ($this->orderMode === 'renew' && $this->renewalAccountId) ? (int) $this->renewalAccountId : null;
             $order = app(StoreCheckoutService::class)->create(
                 auth()->user(),
                 (int) $this->selectedPlan?->id,
@@ -256,7 +310,8 @@ class Storefront extends Component
                 $this->couponCode,
                 $path,
                 $bank?->account_number,
-                (int) $this->selectedPlanPrice
+                (int) $this->selectedPlanPrice,
+                $renewAccountId
             );
             $this->pendingOrderId = $order->id;
             $this->step = 4;
@@ -296,7 +351,7 @@ class Storefront extends Component
 
     public function resetWizard(): void
     {
-        $this->reset('step', 'selectedPlan', 'selectedPlanPrice', 'receipt', 'pendingOrderId', 'couponCode', 'discountAmount');
+        $this->reset('step', 'selectedPlan', 'selectedPlanPrice', 'receipt', 'pendingOrderId', 'couponCode', 'discountAmount', 'orderMode', 'renewalAccountId', 'confirmNewService');
         $this->checkoutKey = (string) Str::uuid();
     }
 
@@ -471,6 +526,7 @@ class Storefront extends Component
             'bestValueId' => $bestValueId,
             'detailPlan' => $detailPlan,
             'pendingOrder' => $order,
+            'renewableAccounts' => $this->eligibleRenewalAccounts(),
         ])->layout('layouts.store')
             ->title(($this->storeData['brand_name'] ?? 'فروشگاه') . ' | خرید سرویس')
             ->layoutData([
