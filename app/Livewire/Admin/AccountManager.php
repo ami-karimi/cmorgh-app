@@ -1171,11 +1171,11 @@ class AccountManager extends Component
 
         // Closed drawers need neither their option lists nor their HTML.
         $needsCreators = $this->showFilters || $this->showBulkPanel;
-        $creatorsCollection = User::query()
+        $creatorsCollection = $needsCreators || is_numeric($filters['agent']) ? User::query()
             ->when($needsCreators,
                 fn ($q) => $q->where('is_active', 1)->whereIn('role', ['agent', 'sub_agent', 'admin', 'manager']),
                 fn ($q) => $q->whereKey(is_numeric($filters['agent']) ? (int) $filters['agent'] : 0))
-            ->orderBy('name')->get(['id', 'name', 'role']);
+            ->orderBy('name')->get(['id', 'name', 'role']) : collect();
 
         $hasNas = Schema::hasTable('nas');
         $serversCollection = $hasNas && ($this->showFilters || $filters['servers'] !== [])
