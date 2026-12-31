@@ -39,6 +39,9 @@ class MyOrders extends Component
     public function render()
     {
         $order = $this->pendingOrderId ? StoreOrder::where('user_id',auth()->id())->with(['bankPayment','account'])->find($this->pendingOrderId) : null;
+        if (auth()->user()->paymentAgentId() && $order?->payment_method === 'bank') {
+            $order = null;
+        }
         $bank = $order?->bankPayment?->expected_account_number ? AgentBankAccount::where('account_number',$order->bankPayment->expected_account_number)->first() : null;
         return view('livewire.customer.my-orders', [
             'orders'=>StoreOrder::where('user_id',auth()->id())->with(['group','account','bankPayment'])->latest()->paginate(10),

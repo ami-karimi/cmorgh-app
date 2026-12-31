@@ -61,6 +61,21 @@ class User extends Authenticatable
         return Jalalian::fromCarbon($this->created_at)->format('Y/m/d H:i');
     }
 
+    public function isArchiveCustomer(): bool
+    {
+        return $this->role === self::ROLE_CUSTOMER
+            && preg_match('/^archive_[0-9]+@local\.system$/i', (string) $this->email) === 1;
+    }
+
+    public function paymentAgentId(): ?int
+    {
+        if ($this->role !== self::ROLE_CUSTOMER || ! $this->creator) {
+            return null;
+        }
+
+        return $this->parentAgent()->whereIn('role', [self::ROLE_AGENT, self::ROLE_SUB_AGENT])->value('id');
+    }
+
     public function parentAgent()
     {
         return $this->belongsTo(User::class, 'creator');

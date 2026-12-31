@@ -12,7 +12,7 @@ use App\Models\Financial;
 use App\Services\BankPaymentService;
 
 #[Layout('layouts.customer')]
-#[Title('کیف پول و شارژ خودکار')]
+#[Title('کیف پول')]
 class Wallet extends Component
 {
     public $amount = 100000;
@@ -24,11 +24,15 @@ class Wallet extends Component
     }
     private function bank()
     {
+        if ($agentId = auth()->user()->paymentAgentId()) {
+            return AgentBankAccount::where('user_id', $agentId)->where('is_show', 1)->where('type', 'card')->whereNotNull('card_number')->where('card_number', '!=', '')->first();
+        }
         return AgentBankAccount::where('is_show',1)->where('type','card')->whereNotNull('account_number')
             ->whereHas('user',fn ($q) => $q->whereIn('role',['manager','admin']))->orderBy('id')->first();
     }
     public function createRequest(): void
     {
+        abort_if(auth()->user()->paymentAgentId(), 403);
         $this->validate(['amount'=>'required|integer|min:1000|max:100000000']);
         if (!$bank = $this->bank()) { $this->addError('amount','شماره حساب پیامکی برای شارژ خودکار هنوز تنظیم نشده است.'); return; }
         try {
@@ -53,11 +57,12 @@ class Wallet extends Component
     public function newRequest(): void { $this->requestId = null; $this->resetValidation(); }
     public function render()
     {
-        $request = $this->requestId ? TopupRequest::where('user_id',auth()->id())->find($this->requestId) : null;
-        $quote = is_numeric($this->amount) && $this->amount > 0 && $this->amount <= 100000000
+        $agentCustomer = (bool) auth()->user()->paymentAgentId();
+        $request = !$agentCustomer && $this->requestId ? TopupRequest::where('user_id',auth()->id())->find($this->requestId) : null;
+        $quote = !$agentCustomer && is_numeric($this->amount) && $this->amount > 0 && $this->amount <= 100000000
             ? app(\App\Services\PromotionService::class)->quote((int) $this->amount, auth()->user(), null, 'topup_bonus') : ['discount'=>0];
         return view('livewire.customer.wallet', [
-            'bank'=>$this->bank(), 'topup'=>$request, 'bonusPreview'=>$quote['discount'],
+            'agentCustomer'=>$agentCustomer, 'bank'=>$this->bank(), 'topup'=>$request, 'bonusPreview'=>$quote['discount'],
             'transactions'=>Financial::where('for',auth()->id())->latest()->limit(30)->get(),
         ]);
     }

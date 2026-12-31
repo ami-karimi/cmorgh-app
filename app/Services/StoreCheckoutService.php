@@ -41,6 +41,12 @@ class StoreCheckoutService
         if (!in_array($method, ['wallet', 'bank', 'receipt'], true)) { $this->fail('روش پرداخت معتبر نیست.'); }
         $order = DB::transaction(function () use ($user, $groupId, $sellerId, $method, $key, $code, $receipt, $expectedAccount, $expectedPrice, $renewAccountId) {
             $user = User::lockForUpdate()->findOrFail($user->id);
+            abort_if($user->isArchiveCustomer(), 403);
+            $paymentAgentId = $user->paymentAgentId();
+            $sellerId = $paymentAgentId ?? $sellerId;
+            if ($paymentAgentId && $method !== 'receipt') {
+                $this->fail('پرداخت کاربران نماینده فقط با کارت به کارت و ارسال فیش امکان‌پذیر است.');
+            }
             $old = StoreOrder::where('checkout_key', $key)->first();
             if ($old) {
                 if ((int) $old->user_id !== (int) $user->id) { $this->fail('سفارش متعلق به این حساب نیست.'); }

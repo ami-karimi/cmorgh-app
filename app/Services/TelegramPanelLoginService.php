@@ -57,7 +57,7 @@ class TelegramPanelLoginService
                 ->where('is_active', 1)
                 ->first();
 
-            if (! $user) {
+            if (! $user || $user->isArchiveCustomer()) {
                 $token->delete();
 
                 return null;

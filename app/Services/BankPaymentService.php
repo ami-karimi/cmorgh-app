@@ -20,6 +20,9 @@ class BankPaymentService
         }
         return DB::transaction(function () use ($userId, $amount, $orderId, $expectedAccount) {
             $user = \App\Models\User::lockForUpdate()->findOrFail($userId);
+            if ($user->isArchiveCustomer() || $user->paymentAgentId()) {
+                $this->fail('شارژ خودکار برای این حساب در دسترس نیست.');
+            }
             if ($orderId && !\App\Models\StoreOrder::whereKey($orderId)->where('user_id',$userId)->where('payment_method','bank')->where('status','pending')
                 ->whereNull('paid_at')->where('price',$amount)->exists()) {
                 $this->fail('درخواست پرداخت به سفارش معتبر متعلق به این کاربر متصل نیست.');

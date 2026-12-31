@@ -1,4 +1,12 @@
 <div class="commerce-page">
+    @if($agentCustomer)
+        <header class="commerce-heading"><h1>کیف پول</h1></header>
+        <section class="commerce-panel commerce-body">
+            <h2>کارت به کارت به نماینده</h2>
+            <x-ui.bank-card :bank="$bank" />
+            <p class="commerce-hint">برای ثبت و تأیید واریز با نماینده خود تماس بگیرید.</p>
+        </section>
+    @else
     <header class="commerce-heading"><div class="commerce-heading-main"><span class="commerce-mark"><x-ui.icon name="wallet" /></span><div><h1>کیف پول و شارژ خودکار</h1><p>اعتبارتان را مدیریت کنید؛ واریز بانکی بدون ارسال فیش تأیید می‌شود.</p></div></div><a href="{{ route('store.index') }}" class="commerce-button commerce-button-secondary">خرید سرویس<x-ui.icon name="arrow" /></a></header>
     <div class="commerce-wallet-grid">
         <section class="commerce-panel">
@@ -33,6 +41,7 @@
             <div class="commerce-alert"><x-ui.icon name="shield" /><div><strong>تأیید پرداخت، نه کد ورود</strong>پیام واریز بانک با مبلغ، زمان و حساب مقصد بررسی می‌شود. کد ورود پیامکی جایگزین تأیید پرداخت نیست.</div></div>
         </aside>
     </div>
+    @endif
     <section class="commerce-panel"><div class="commerce-panel-head"><div><h2>تراکنش‌های اخیر</h2><p>آخرین ۳۰ تغییر اعتبار کیف پول شما</p></div><span class="commerce-badge commerce-badge-muted">{{ $transactions->count() }} تراکنش</span></div>
         @if($transactions->isEmpty())<div class="commerce-empty"><span class="commerce-mark"><x-ui.icon name="wallet" /></span><strong>هنوز تراکنشی ثبت نشده است</strong><p>اولین شارژ یا خرید شما در این قسمت نمایش داده می‌شود.</p></div>@else
         <div class="commerce-table-wrap"><table class="commerce-table"><thead><tr><th>شرح تراکنش</th><th>نوع</th><th>مبلغ (تومان)</th><th>وضعیت</th><th>تاریخ شمسی</th></tr></thead><tbody>@foreach($transactions as $transaction)<tr wire:key="wallet-transaction-{{ $transaction->id }}"><td><strong>{{ $transaction->description ?: 'تراکنش کیف پول' }}</strong><small>#{{ $transaction->id }}</small></td><td>{{ ['plus'=>'افزایش اعتبار','minus'=>'کسر اعتبار','plus_amn'=>'افزایش اعتبار امانی','minus_amn'=>'کسر اعتبار امانی'][$transaction->type] ?? 'تغییر اعتبار' }}</td><td><strong class="{{ $transaction->type === 'plus' ? '!text-emerald-400' : '!text-zinc-300' }}">{{ number_format($transaction->price) }}</strong></td><td><span class="commerce-badge {{ $transaction->approved ? 'commerce-badge-success' : 'commerce-badge-warning' }}">{{ $transaction->approved ? 'تأیید شده' : 'در انتظار تأیید' }}</span></td><td class="whitespace-nowrap commerce-numeric">{{ \App\Support\JalaliDateTime::display($transaction->created_at) }}</td></tr>@endforeach</tbody></table></div>@endif

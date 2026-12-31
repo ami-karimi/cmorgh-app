@@ -44,6 +44,10 @@ class MobilePanelLoginController extends Controller
             return $this->loginWithError('این سرویس به حساب کاربری پنل متصل نیست. برای دسترسی به پنل با پشتیبانی تماس بگیرید.');
         }
 
+        if ($user->isArchiveCustomer()) {
+            return $this->loginWithError('حساب آرشیو نماینده اجازه ورود به پنل کاربری ندارد.');
+        }
+
         Auth::login($user, true);
         $request->session()->regenerate();
 

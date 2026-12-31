@@ -14,6 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
 
+        $middleware->web(append: [\App\Http\Middleware\BlockArchiveCustomer::class]);
+
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo(function (Request $request) {
             $user = $request->user();

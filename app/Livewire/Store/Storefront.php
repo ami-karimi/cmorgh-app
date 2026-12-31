@@ -92,6 +92,10 @@ class Storefront extends Component
             $store = AgentStore::where('user_id', $agent->id)->where('is_active', 1)->first();
         }
 
+        if ($agent && in_array($agent->role, ['agent', 'sub_agent'], true)) {
+            $this->sellerId = $agent->id;
+        }
+
         if ($agent && $store) {
             $this->sellerId = $agent->id;
             $this->storeData = [
@@ -116,7 +120,7 @@ class Storefront extends Component
             $this->name = auth()->user()->name;
             $this->phone = auth()->user()->phone;
             $this->email = auth()->user()->email;
-            $this->paymentMethod = 'wallet';
+            $this->paymentMethod = $this->sellerId ? 'receipt' : 'wallet';
         }
     }
 
@@ -124,10 +128,7 @@ class Storefront extends Component
     {
         $query = AgentBankAccount::where('is_show', 1)->where('type', 'card');
         if ($this->sellerId) {
-            $bank = (clone $query)->where('user_id', $this->sellerId)->first();
-            if ($bank) {
-                return $bank;
-            }
+            return $query->where('user_id', $this->sellerId)->whereNotNull('card_number')->where('card_number', '!=', '')->first();
         }
 
         return $query->whereHas('user', fn ($q) => $q->whereIn('role', ['manager', 'admin']))->orderBy('id')->first();
@@ -290,7 +291,7 @@ class Storefront extends Component
         if (! auth()->check()) {
             return redirect()->route('login');
         }
-        $this->validate(['paymentMethod' => 'required|in:wallet,bank,receipt', 'couponCode' => 'nullable|string|max:64']);
+        $this->validate(['paymentMethod' => ($this->sellerId ? 'required|in:receipt' : 'required|in:wallet,bank,receipt'), 'couponCode' => 'nullable|string|max:64']);
 
         $path = null;
         if ($this->paymentMethod === 'receipt') {

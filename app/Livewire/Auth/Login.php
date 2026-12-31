@@ -88,6 +88,11 @@ class Login extends Component
         }
 
         if (Auth::attempt($credentials + ['is_active' => 1], $this->remember)) {
+            if (Auth::user()->isArchiveCustomer()) {
+                Auth::logout();
+                $this->addError('password', 'حساب آرشیو نماینده اجازه ورود به پنل کاربری ندارد.');
+                return;
+            }
             RateLimiter::clear($rateKey);
             session()->regenerate();
             return $this->redirect(Auth::user()->dashboard_url, navigate: true);
@@ -141,7 +146,7 @@ class Login extends Component
 
         $formattedPhone = $this->normalizePhoneNumber($this->identifier);
         $user = User::where('phone', $formattedPhone)->where('is_active', 1)->first();
-        if (! $user) {
+        if (! $user || $user->isArchiveCustomer()) {
             $this->addError('otp', 'حساب کاربری فعال یافت نشد.');
             return;
         }
