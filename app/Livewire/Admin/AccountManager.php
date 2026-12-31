@@ -1135,6 +1135,7 @@ class AccountManager extends Component
         $filters = AccountFilters::normalize($this->filters);
         $engine = app(AccountFilters::class);
 
+        $this->perPage = $this->sanitizePerPage($this->perPage);
         $hasV2ray = Schema::hasTable('xui_clients');
 
         $relations = [
@@ -1144,6 +1145,7 @@ class AccountManager extends Component
         ];
 
         if ($hasV2ray) {
+            $relations[] = 'v2rayClient:id,account_id,xui_server_id';
             $relations[] = 'v2rayClient.server:id,name';
         }
 
@@ -1154,12 +1156,11 @@ class AccountManager extends Component
         );
 
         $engine->sort($query, $this->sort, $this->direction);
-        $accounts = $query->paginate($this->perPage);
-
-        $this->hydrateConnectionInfo($accounts);
-
         $stats = app(AccountStats::class);
         $counts = $stats->summary($filters, $this->search);
+        // The summary already counted the exact scope when no status is selected.
+        $accounts = $query->paginate($this->perPage, total: $filters['status'] === '' ? $counts['total'] : null);
+        $this->hydrateConnectionInfo($accounts);
         $cards = array_values(array_filter(
             $stats->cards($counts),
             fn (array $card) => ! in_array($card['key'], $this->hiddenCards, true)
@@ -1168,13 +1169,19 @@ class AccountManager extends Component
         $order = array_values(array_intersect($this->columnOrder, array_keys(self::COLUMNS)));
         $order = array_merge($order, array_values(array_diff(array_keys(self::COLUMNS), $order)));
 
-        $creatorsCollection = User::where('is_active', 1)
-            ->whereIn('role', ['agent', 'sub_agent', 'admin', 'manager'])
-            ->orderBy('name')
-            ->get(['id', 'name', 'role']);
+        // Closed drawers need neither their option lists nor their HTML.
+        $needsCreators = $this->showFilters || $this->showBulkPanel;
+        $creatorsCollection = User::query()
+            ->when($needsCreators,
+                fn ($q) => $q->where('is_active', 1)->whereIn('role', ['agent', 'sub_agent', 'admin', 'manager']),
+                fn ($q) => $q->whereKey(is_numeric($filters['agent']) ? (int) $filters['agent'] : 0))
+            ->orderBy('name')->get(['id', 'name', 'role']);
 
-        $serversCollection = Schema::hasTable('nas')
-            ? \App\Models\Nas::where('is_enabled', 1)->orderBy('name')->get(['id', 'name', 'server_location'])
+        $hasNas = Schema::hasTable('nas');
+        $serversCollection = $hasNas && ($this->showFilters || $filters['servers'] !== [])
+            ? \App\Models\Nas::query()
+                ->when($this->showFilters, fn ($q) => $q->where('is_enabled', 1), fn ($q) => $q->whereIn('id', $filters['servers']))
+                ->orderBy('name')->get(['id', 'name', 'server_location'])
             : collect();
 
         // A value list counts every selected value: two protocols really are two filters.
@@ -1194,18 +1201,18 @@ class AccountManager extends Component
             'columns' => self::COLUMNS,
             'visibleColumns' => array_values(array_intersect($this->visibleColumns, array_keys(self::COLUMNS))),
             'columnOrder' => $order,
-            'groups' => Group::where('is_enabled', 1)->orderBy('sort_order')->get(['id', 'name', 'service_group', 'group_volume', 'expire_type']),
+            'groups' => $this->showBulkPanel ? Group::where('is_enabled', 1)->orderBy('sort_order')->get(['id', 'name', 'service_group', 'group_volume', 'expire_type']) : collect(),
             'creators' => $creatorsCollection,
             'servers' => $serversCollection,
-            'locations' => Schema::hasTable('nas') ? \App\Models\Nas::whereNotNull('server_location')->distinct()->orderBy('server_location')->pluck('server_location') : collect(),
-            'savedViews' => Schema::hasTable('account_saved_views')
+            'locations' => $this->showFilters && $hasNas ? \App\Models\Nas::whereNotNull('server_location')->distinct()->orderBy('server_location')->pluck('server_location') : collect(),
+            'savedViews' => $this->showSavedViews && Schema::hasTable('account_saved_views')
                 ? AccountSavedView::where('user_id', auth()->id())->orderByDesc('is_default')->orderBy('name')->get()
                 : collect(),
-            'history' => Schema::hasTable('account_bulk_operations')
+            'history' => $this->showHistory && Schema::hasTable('account_bulk_operations')
                 ? AccountBulkOperation::with('creator:id,name')->latest('id')->take(15)->get()
                 : collect(),
             'bulkTypes' => AccountBulkOperation::TYPES,
-            'selectionCount' => $this->selectionCount(),
+            'selectionCount' => $this->selectAllFiltered ? max(0, $accounts->total() - count($this->excludedIds)) : count($this->selectedIds),
             'filteredTotal' => $accounts->total(),
             'customerResults' => $this->customerResults(),
             'selectedCustomerLabel' => $this->selectedCustomerLabel,
@@ -1248,31 +1255,32 @@ class AccountManager extends Component
 
     private function hydrateConnectionInfo($accounts): void
     {
-        if (! Schema::hasTable('radacct') || $accounts->isEmpty()) {
+        foreach ($accounts as $account) {
+            $account->setAttribute('is_online_raw', (int) ($account->getAttributes()['is_online'] ?? 0));
+        }
+
+        $needsLastSeen = in_array('last_seen', $this->visibleColumns, true);
+        $expanded = $accounts->firstWhere('id', $this->expandedRow);
+        if ((! $needsLastSeen && ! $expanded) || $accounts->isEmpty() || ! Schema::hasTable('radacct')) {
             return;
         }
 
-        $usernames = $accounts->pluck('username')->filter()->all();
+        // The live-session count is only displayed in the expanded row.
+        if ($expanded) {
+            $expanded->setAttribute('live_sessions', DB::table('radacct')
+                ->where('username', $expanded->username)->whereNull('acctstoptime')->count());
+        }
 
-        $sessions = DB::table('radacct')
-            ->whereIn('username', $usernames)
-            ->whereNull('acctstoptime')
-            ->groupBy('username')
-            ->select('username', DB::raw('COUNT(*) as live'))
-            ->pluck('live', 'username');
+        if ($needsLastSeen) {
+            $lastSeen = DB::table('radacct')
+                ->whereIn('username', $accounts->pluck('username')->filter()->all())
+                ->groupBy('username')
+                ->select('username', DB::raw('MAX(' . AccountFilters::sessionTimestampSql() . ') as seen'))
+                ->pluck('seen', 'username');
 
-        $lastSeen = DB::table('radacct')
-            ->whereIn('username', $usernames)
-            ->groupBy('username')
-            ->select('username', DB::raw('MAX(' . AccountFilters::sessionTimestampSql() . ') as seen'))
-            ->pluck('seen', 'username');
-
-        foreach ($accounts as $account) {
-            $account->setAttribute('live_sessions', (int) ($sessions[$account->username] ?? 0));
-            $account->setAttribute('last_seen', $lastSeen[$account->username] ?? null);
-            // is_online is a model accessor that queries radacct per row; read the
-            // stored column once instead so the table never becomes N+1.
-            $account->setAttribute('is_online_raw', (int) ($account->getAttributes()['is_online'] ?? 0));
+            foreach ($accounts as $account) {
+                $account->setAttribute('last_seen', $lastSeen[$account->username] ?? null);
+            }
         }
     }
 

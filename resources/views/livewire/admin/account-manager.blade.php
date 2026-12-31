@@ -526,10 +526,13 @@
     @endif
 
     {{-- Drawers --------------------------------------------------------- --}}
+    @if($showFilters)
     @include('livewire.admin.partials.account-filters', ['filters' => $filters, 'activeFilterCount' => $activeFilterCount, 'servers' => $servers, 'locations' => $locations, 'creators' => $creators, 'filteredTotal' => $filteredTotal])
+    @endif
     @include('livewire.admin.partials.account-bulk', ['bulk' => $bulk, 'bulkTypes' => $bulkTypes, 'preview' => $preview, 'groups' => $groups, 'creators' => $creators, 'selectionCount' => $selectionCount, 'selectAllFiltered' => $selectAllFiltered, 'activeOperationId' => $activeOperationId, 'operationSnapshot' => $operationSnapshot, 'flashType' => $flashType, 'flashMessage' => $flashMessage, 'customerResults' => $customerResults, 'selectedCustomerLabel' => $selectedCustomerLabel])
 
     {{-- Columns drawer --------------------------------------------------- --}}
+    @if($showColumns)
     <div x-cloak x-show="$wire.showColumns" @keydown.escape.window="$wire.set('showColumns', false)" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تنظیمات ستون‌ها">
         <div class="absolute inset-0 bg-black/60" wire:click="$set('showColumns', false)"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-96 bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
@@ -557,7 +560,10 @@
         </aside>
     </div>
 
+    @endif
+
     {{-- Saved views drawer ----------------------------------------------- --}}
+    @if($showSavedViews)
     <div x-cloak x-show="$wire.showSavedViews" @keydown.escape.window="$wire.set('showSavedViews', false)" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="نماهای ذخیره‌شده">
         <div class="absolute inset-0 bg-black/60" wire:click="$set('showSavedViews', false)"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-96 bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
@@ -599,7 +605,10 @@
         </aside>
     </div>
 
+    @endif
+
     {{-- History drawer --------------------------------------------------- --}}
+    @if($showHistory)
     <div x-cloak x-show="$wire.showHistory" @keydown.escape.window="$wire.set('showHistory', false)" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="تاریخچه عملیات گروهی">
         <div class="absolute inset-0 bg-black/60" wire:click="$set('showHistory', false)"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-[440px] bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
@@ -638,7 +647,10 @@
         </aside>
     </div>
 
+    @endif
+
     {{-- Detail drawer ---------------------------------------------------- --}}
+    @if($showDetail)
     <div x-cloak x-show="$wire.showDetail" @keydown.escape.window="closeDetail" class="admin-layer admin-layer--raised" role="dialog" aria-modal="true" aria-label="جزئیات اکانت">
         <div class="absolute inset-0 bg-black/60" wire:click="closeDetail"></div>
         <aside class="absolute inset-y-0 left-0 w-full sm:w-[480px] bg-[#0b1220] border-r sm:border-l border-zinc-800 flex flex-col">
@@ -773,4 +785,6 @@
             @endif
         </aside>
     </div>
+    @endif
+
 </div>

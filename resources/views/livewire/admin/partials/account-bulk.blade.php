@@ -1,5 +1,8 @@
 @php
     use App\Models\AccountBulkOperation;
+@endphp
+@if($showBulkPanel)
+@php
     $bulkRequiresAmount = in_array($bulk['type'], AccountBulkOperation::AMOUNT_TYPES, true);
     $bulkIsDestructive = in_array($bulk['type'], AccountBulkOperation::DESTRUCTIVE_TYPES, true);
     $typeLabel = AccountBulkOperation::TYPES[$bulk['type']] ?? 'عملیات گروهی';
@@ -196,6 +199,7 @@
         </footer>
     </div>
 </div>
+@endif
 
 {{-- Progress / result of the running batch --}}
 @if($activeOperationId && $operationSnapshot)
