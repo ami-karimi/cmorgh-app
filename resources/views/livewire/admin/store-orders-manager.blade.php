@@ -95,6 +95,7 @@
 
                         <td class="p-4">
                             <span class="block text-xs font-bold text-zinc-900 dark:text-white">{{ $order->group->name ?? 'سرویس نامشخص' }}</span>
+                            <span class="mt-1 inline-flex rounded-md px-1.5 py-0.5 text-[9px] font-black {{ $order->is_renewal ? 'bg-brand-500/10 text-brand-500' : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400' }}">{{ $order->order_kind_label }}</span>
                             <span class="text-[11px] font-black text-brand-500 font-mono-digit">{{ number_format($order->price) }} تومان</span>
                         </td>
 

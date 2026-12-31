@@ -378,6 +378,11 @@
                             <div class="store-summary__row"><span>حجم</span><b>{{ \App\Livewire\Store\Storefront::volumeLabel($selectedPlan) }}</b></div>
                             <div class="store-summary__row"><span>مدت اعتبار</span><b>{{ \App\Livewire\Store\Storefront::durationLabel($selectedPlan) }}</b></div>
                             <div class="store-summary__row"><span>تعداد</span><b>۱ سرویس</b></div>
+                            <div class="store-summary__row"><span>نوع سفارش</span><b class="{{ $orderMode === 'renew' ? 'text-brand-300' : '' }}">{{ $orderMode === 'renew' ? 'تمدید سرویس موجود' : 'سرویس جدید' }}</b></div>
+                            @if($orderMode === 'renew' && $renewalAccountId)
+                                @php $selectedRenewAccount = $renewableAccounts->firstWhere('id', (int) $renewalAccountId); @endphp
+                                <div class="store-summary__row"><span>سرویس در حال تمدید</span><b dir="ltr">{{ $selectedRenewAccount?->username ?? '—' }}</b></div>
+                            @endif
                             @if($discountAmount > 0)
                                 <div class="store-summary__row text-emerald-400"><span>تخفیف</span><b class="text-emerald-400">- {{ number_format((int) $discountAmount) }} تومان</b></div>
                             @endif
@@ -417,6 +422,44 @@
                                             <span class="text-[10px] font-bold text-zinc-400">موجودی: {{ number_format((int) auth()->user()->balance) }} تومان</span>
                                         </div>
                                     </div>
+                                    @if($renewableAccounts->isNotEmpty())
+                                        <div class="mt-5 rounded-2xl border border-zinc-700/60 bg-zinc-950/40 p-4">
+                                            <h3 class="text-sm font-black text-white">این سفارش برای چه منظوری است؟</h3>
+                                            <p class="mt-1 text-[11px] text-zinc-400 leading-6">شما سرویس هم‌نوع دارید؛ اگر می‌خواهید سرویس فعلی‌تان تمدید شود «تمدید سرویس موجود» را انتخاب کنید. خرید سرویس جدید یک اکانت جداگانه می‌سازد.</p>
+                                            <div class="mt-3 grid sm:grid-cols-2 gap-2">
+                                                <label class="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer {{ $orderMode === 'renew' ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-700/60 bg-zinc-950/40' }}">
+                                                    <input type="radio" wire:model.live="orderMode" value="renew" class="mt-1">
+                                                    <span>
+                                                        <strong class="block text-xs font-black text-white">تمدید سرویس موجود</strong>
+                                                        <small class="mt-1 block text-[10px] text-zinc-400 leading-5">همان اکانت و کانفیگ فعلی تمدید می‌شود.</small>
+                                                    </span>
+                                                </label>
+                                                <label class="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer {{ $orderMode === 'new' ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-700/60 bg-zinc-950/40' }}">
+                                                    <input type="radio" wire:model.live="orderMode" value="new" class="mt-1">
+                                                    <span>
+                                                        <strong class="block text-xs font-black text-white">خرید سرویس جدید</strong>
+                                                        <small class="mt-1 block text-[10px] text-zinc-400 leading-5">یک اکانت جداگانه جدید صادر می‌شود.</small>
+                                                    </span>
+                                                </label>
+                                            </div>
+                                            @if($orderMode === 'renew')
+                                                <label class="mt-3 block text-[10px] font-bold text-zinc-400 mb-1.5">سرویس مورد نظر برای تمدید</label>
+                                                <select wire:model.live="renewalAccountId" class="store-select w-full">
+                                                    <option value="">یک سرویس انتخاب کنید…</option>
+                                                    @foreach($renewableAccounts as $renewAcc)
+                                                        <option value="{{ $renewAcc->id }}">{{ $renewAcc->username }} — {{ $renewAcc->group?->name ?? 'سرویس' }} — انقضا: {{ $renewAcc->expire_date ? jdate($renewAcc->expire_date)->format('Y/m/d') : 'نامحدود' }} — {{ $renewAcc->is_enabled ? 'فعال' : 'غیرفعال' }}</option>
+                                                    @endforeach
+                                                </select>
+                                            @else
+                                                <label class="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 cursor-pointer">
+                                                    <input type="checkbox" wire:model="confirmNewService" class="mt-1">
+                                                    <span class="text-[11px] text-amber-300 font-bold leading-6">می‌دانم این خرید سرویس جدید است و برای سرویس‌های فعلی من تمدید انجام نمی‌شود.</span>
+                                                </label>
+                                            @endif
+                                            @error('renewal')<p role="alert" class="mt-2 text-[11px] text-rose-400">{{ $message }}</p>@enderror
+                                        </div>
+                                    @endif
+
                                     <div class="mt-4 flex flex-col sm:flex-row gap-2">
                                         <button wire:click="goToPayment" class="store-btn store-btn--primary flex-1">ادامه به پرداخت</button>
                                         <button wire:click="previousStep" class="store-btn store-btn--secondary">بازگشت</button>
@@ -438,6 +481,7 @@
                                 </div>
 
                                 @error('wallet')<p role="alert" class="mt-3 text-xs text-rose-400">{{ $message }}</p>@enderror
+                                @error('renewal')<p role="alert" class="mt-3 text-xs text-rose-400">{{ $message }}</p>@enderror
 
                                 @if($paymentMethod === 'wallet')
                                     <div class="mt-4 rounded-2xl border border-zinc-700/60 bg-zinc-950/50 p-5 text-center">
