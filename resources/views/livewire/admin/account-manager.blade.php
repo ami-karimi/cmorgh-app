@@ -116,6 +116,12 @@
     {{-- Toolbar --------------------------------------------------------- --}}
     <div class="bg-[#0b1220] border border-zinc-800 rounded-2xl p-3 sm:p-4 space-y-3">
         <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="w-full sm:w-64 shrink-0">
+                <label id="quick-agent-label" class="block text-[10px] font-bold text-zinc-400 mb-1.5">فیلتر نماینده</label>
+                <x-ui.searchable-select model="filters.agent" :value="$filters['agent'] ?? ''"
+                                        :options="$agentFilterOptions" placeholder="همه نماینده‌ها"
+                                        search-placeholder="نام یا شناسه نماینده…" aria-labelledby="quick-agent-label" />
+            </div>
             <div class="flex-1 relative">
                 <input type="search" wire:model.live.debounce.400ms="search" wire:keydown.enter="$refresh"
                        placeholder="نام کاربری، نام مشتری، موبایل، ایمیل، شناسه، نماینده یا سرور…"

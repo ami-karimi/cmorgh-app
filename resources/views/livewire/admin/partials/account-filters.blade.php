@@ -6,10 +6,7 @@
     $trafficOptions = \App\Services\Accounts\AccountFilters::TRAFFIC;
     $connectionOptions = \App\Services\Accounts\AccountFilters::CONNECTIONS;
     $customerLinkOptions = ['linked' => 'دارای مشتری', 'unlinked' => 'بدون مشتری (اتصال‌نداده)'];
-    $agentOptions = ['none' => 'بدون نماینده', 'direct' => 'اکانت‌های مستقیم مدیر'];
-    foreach ($creators as $creator) {
-        $agentOptions[(string) $creator->id] = $creator->name;
-    }
+    $agentOptions = $agentFilterOptions;
     $locationOptions = collect($locations)->mapWithKeys(fn ($location) => [(string) $location => (string) $location])->all();
     $dateFields = [
         ['key' => 'created_from', 'label' => 'ایجاد از'],

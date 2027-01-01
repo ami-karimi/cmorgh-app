@@ -1177,6 +1177,13 @@ class AccountManager extends Component
                 fn ($q) => $q->whereKey(is_numeric($filters['agent']) ? (int) $filters['agent'] : 0))
             ->orderBy('name')->get(['id', 'name', 'role']) : collect();
 
+        $agentFilterOptions = ['none' => 'بدون نماینده', 'direct' => 'اکانت‌های مستقیم مدیر'];
+        foreach (User::whereIn('role', ['agent', 'sub_agent', 'admin', 'manager'])
+            ->orderBy('name')->get(['id', 'name', 'is_active']) as $agent) {
+            $agentFilterOptions[(string) $agent->id] = $agent->name.' — #'.$agent->id
+                .($agent->is_active ? '' : ' (غیرفعال)');
+        }
+
         $hasNas = Schema::hasTable('nas');
         $serversCollection = $hasNas && ($this->showFilters || $filters['servers'] !== [])
             ? \App\Models\Nas::query()
@@ -1203,6 +1210,7 @@ class AccountManager extends Component
             'columnOrder' => $order,
             'groups' => $this->showBulkPanel ? Group::where('is_enabled', 1)->orderBy('sort_order')->get(['id', 'name', 'service_group', 'group_volume', 'expire_type']) : collect(),
             'creators' => $creatorsCollection,
+            'agentFilterOptions' => $agentFilterOptions,
             'servers' => $serversCollection,
             'locations' => $this->showFilters && $hasNas ? \App\Models\Nas::whereNotNull('server_location')->distinct()->orderBy('server_location')->pluck('server_location') : collect(),
             'savedViews' => $this->showSavedViews && Schema::hasTable('account_saved_views')
