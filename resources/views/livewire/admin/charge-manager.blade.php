@@ -46,7 +46,7 @@
                     <h3 class="text-sm font-bold text-white border-b border-zinc-800/80 pb-2 mt-6">بازه‌های زمانی و محدودیت‌ها (Roles)</h3>
 
                     @foreach($roles as $index => $role)
-                        <div class="bg-zinc-950/40 p-5 rounded-2xl border border-zinc-800/80 relative transition-all shadow-md group">
+                        <div wire:key="charge-role-{{ $chargeId ?? 'new' }}-{{ $index }}-{{ $role['id'] ?? 'new' }}" class="bg-zinc-950/40 p-5 rounded-2xl border border-zinc-800/80 relative transition-all shadow-md group">
 
                             @if(count($roles) > 1)
                                 <button type="button" wire:click="removeRole({{ $index }})" class="absolute left-4 top-4 p-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition opacity-0 group-hover:opacity-100 focus:opacity-100" title="حذف این بازه زمانی">
@@ -66,8 +66,33 @@
                                     <input wire:model="roles.{{ $index }}.rate_limit" type="number" dir="ltr" class="w-full bg-zinc-900 border border-zinc-700/80 rounded-xl text-white p-3 focus:ring-1 focus:ring-brand-500">
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-zinc-400 mb-2">RAS Access</label>
-                                    <input wire:model="roles.{{ $index }}.ras_access" type="text" dir="ltr" class="w-full bg-zinc-900 border border-zinc-700/80 rounded-xl text-zinc-400 p-3 focus:ring-1 focus:ring-brand-500">
+                                    <label id="ras-label-{{ $index }}" class="block text-xs font-bold text-zinc-400 mb-2">دسترسی سرورها (RAS Access)</label>
+                                    <div x-data="{ open: false, selected: $wire.entangle('roles.{{ $index }}.ras_access') }"
+                                         @click.outside="open = false" @keydown.escape.stop="open = false; $refs.trigger.focus()" class="relative">
+                                        <button type="button" x-ref="trigger" @click="open = !open" :aria-expanded="open" aria-controls="ras-options-{{ $index }}" aria-labelledby="ras-label-{{ $index }} ras-summary-{{ $index }}"
+                                                class="w-full flex items-center justify-between gap-2 bg-zinc-900 border border-zinc-700/80 rounded-xl text-zinc-200 p-3 text-right focus:ring-1 focus:ring-brand-500">
+                                            <span id="ras-summary-{{ $index }}" x-text="selected.includes('all') ? 'همهٔ سرورها' : (selected.length ? selected.length + ' سرور انتخاب شده' : 'انتخاب سرورها')"></span>
+                                            <span aria-hidden="true">⌄</span>
+                                        </button>
+                                        <div id="ras-options-{{ $index }}" x-show="open" x-cloak class="absolute z-30 mt-2 w-full max-h-60 overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-2 shadow-xl">
+                                            <label class="flex items-center gap-2 p-2 rounded-lg hover:bg-zinc-800 cursor-pointer text-sm text-white">
+                                                <input type="checkbox" :checked="selected.includes('all')" @change="selected = $event.target.checked ? ['all'] : []" class="rounded border-zinc-600 text-brand-500 focus:ring-brand-500">
+                                                <span>همهٔ سرورها</span>
+                                            </label>
+                                            @forelse($servers as $server)
+                                                <label wire:key="ras-option-{{ $index }}-{{ $server->id }}" class="flex items-center gap-2 p-2 rounded-lg hover:bg-zinc-800 cursor-pointer text-sm text-zinc-300">
+                                                    <input type="checkbox" value="{{ $server->id }}" :checked="selected.includes($el.value)"
+                                                           @change="selected = $event.target.checked ? [...selected.filter(id => id !== 'all'), $event.target.value] : selected.filter(id => id !== $event.target.value)"
+                                                           class="rounded border-zinc-600 text-brand-500 focus:ring-brand-500">
+                                                    <span>{{ $server->name }} <span dir="ltr" class="text-xs text-zinc-500">{{ $server->ipaddress }}</span></span>
+                                                </label>
+                                            @empty
+                                                <p class="p-2 text-xs text-zinc-500">هنوز سروری ثبت نشده است.</p>
+                                            @endforelse
+                                        </div>
+                                    </div>
+                                    @error('roles.'.$index.'.ras_access') <span class="text-red-500 text-xs block mt-2">{{ $message }}</span> @enderror
+                                    @error('roles.'.$index.'.ras_access.*') <span class="text-red-500 text-xs block mt-2">{{ $message }}</span> @enderror
                                 </div>
                             </div>
 

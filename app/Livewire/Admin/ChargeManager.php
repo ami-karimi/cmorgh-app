@@ -7,6 +7,8 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
 use App\Models\Charge;
 use App\Models\ChargeRole;
+use App\Models\Nas;
+use Illuminate\Validation\Rule;
 
 #[Title('مدیریت بسته‌های شارژ | همراه سیمرغ')]
 #[Layout('layouts.admin')]
@@ -36,7 +38,7 @@ class ChargeManager extends Component
     {
         $this->roles[] = [
             'id' => null,
-            'ras_access' => 'all',
+            'ras_access' => ['all'],
             'max_bandwidth' => 0,
             'rate_limit' => 0,
             'start_at' => '00:00:00',
@@ -72,7 +74,7 @@ class ChargeManager extends Component
         $this->roles = $charge->roles->map(function($role) {
             return [
                 'id' => $role->id,
-                'ras_access' => $role->ras_access,
+                'ras_access' => array_values(array_filter(array_map('trim', explode(',', (string) $role->ras_access)), fn ($value) => $value !== '')),
                 'max_bandwidth' => $role->max_bandwidth,
                 'rate_limit' => $role->rate_limit,
                 'start_at' => $role->start_at,
@@ -92,12 +94,27 @@ class ChargeManager extends Component
             'name' => 'required|string|max:600',
             'status' => 'required|boolean',
             'roles' => 'required|array|min:1',
+            'roles.*.ras_access' => ['required', 'array', 'min:1', function ($attribute, $value, $fail) {
+                if (count(array_filter($value, 'is_string')) !== count($value)) {
+                    $fail('سرور انتخاب‌شده معتبر نیست؛ دوباره انتخاب کنید.');
+                    return;
+                }
+                if (strlen(implode(',', $value)) > 200) {
+                    $fail('تعداد سرورهای انتخاب‌شده بیش از حد مجاز است.');
+                }
+                if (in_array('all', $value, true) && count($value) > 1) {
+                    $fail('گزینه همه را به‌تنهایی انتخاب کنید.');
+                }
+            }],
+            'roles.*.ras_access.*' => ['required', 'string', Rule::in(array_merge(['all'], Nas::pluck('id')->map(fn ($id) => (string) $id)->all()))],
             'roles.*.max_bandwidth' => 'required|numeric|min:0',
             'roles.*.rate_limit' => 'required|numeric|min:0',
             'roles.*.start_at' => 'required|date_format:H:i:s',
             'roles.*.end_at' => 'required|date_format:H:i:s',
             'roles.*.access_days' => 'required|array|min:1',
         ], [
+            'roles.*.ras_access.required' => 'حداقل یک سرور یا گزینه همه را انتخاب کنید.',
+            'roles.*.ras_access.*.in' => 'سرور انتخاب‌شده معتبر نیست؛ دوباره انتخاب کنید.',
             'roles.*.access_days.required' => 'انتخاب حداقل یک روز برای هر بازه الزامی است.',
         ]);
 
@@ -117,7 +134,7 @@ class ChargeManager extends Component
                     'charge_id' => $charge->id
                 ],
                 [
-                    'ras_access' => $roleData['ras_access'] ?? 'all',
+                    'ras_access' => implode(',', array_unique($roleData['ras_access'])),
                     'max_bandwidth' => $roleData['max_bandwidth'],
                     'rate_limit' => $roleData['rate_limit'],
                     'access_days' => implode(',', $roleData['access_days']),
@@ -149,6 +166,7 @@ class ChargeManager extends Component
     public function render()
     {
         $charges = Charge::with('roles')->latest('id')->paginate(10);
-        return view('livewire.admin.charge-manager', compact('charges'))->with(['header' => 'مدیریت بسته‌های شارژ']);
+        $servers = Nas::orderBy('name')->get(['id', 'name', 'ipaddress']);
+        return view('livewire.admin.charge-manager', compact('charges', 'servers'))->with(['header' => 'مدیریت بسته‌های شارژ']);
     }
 }
