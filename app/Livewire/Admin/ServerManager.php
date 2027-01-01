@@ -7,6 +7,11 @@ use Livewire\WithFileUploads; // اضافه شدن قابلیت آپلود
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
 use App\Models\Nas;
+use App\Models\Accounts;
+use App\Models\ChargeRole;
+use App\Models\WireGuardUsers;
+use App\Modules\V2ray\Models\XuiServer;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\File;
 #[Title('مدیریت سرورها | همراه سیمرغ')]
@@ -164,6 +169,34 @@ class ServerManager extends Component
         }
     }
 
+
+    public function delete($id)
+    {
+        Gate::authorize('admin.access');
+        $this->resetValidation('deleteServer');
+        $server = Nas::findOrFail($id);
+
+        if (Accounts::where('wg_server_id', $server->id)->exists()
+            || WireGuardUsers::where('server_id', $server->id)->exists()
+            || XuiServer::withTrashed()->where('nas_id', $server->id)->exists()) {
+            $this->addError('deleteServer', 'این سرور به سرویس یا پیکربندی دیگری متصل است. ابتدا سرویس‌ها را منتقل و وابستگی‌ها را جدا کنید.');
+            return;
+        }
+
+        $usedByCharge = ChargeRole::where('ras_access', '!=', 'all')->get(['ras_access'])
+            ->contains(fn ($role) => in_array((string) $server->id, array_map('trim', explode(',', $role->ras_access)), true));
+        if ($usedByCharge) {
+            $this->addError('deleteServer', 'این سرور در دسترسی بسته‌های شارژ انتخاب شده است. ابتدا دسترسی آن بسته‌ها را ویرایش کنید.');
+            return;
+        }
+
+        $server->delete();
+        if ((string) $this->serverId === (string) $server->id) {
+            $this->resetForm();
+        }
+        $this->resetPage();
+        session()->flash('message', 'سرور با موفقیت حذف شد.');
+    }
 
     public function render()
     {

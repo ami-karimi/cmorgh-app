@@ -19,6 +19,10 @@
         </div>
     @endif
 
+    @error('deleteServer')
+        <div role="alert" class="p-4 mb-6 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl">{{ $message }}</div>
+    @enderror
+
     @if($isFormOpen)
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-sm transition-opacity animate-fade-in">
 
@@ -267,6 +271,14 @@
                         <td class="p-5 text-center">
                             <button wire:click="edit({{ $srv->id }})" title="ویرایش پیکربندی" class="p-2 bg-zinc-800 text-zinc-400 hover:text-brand-400 rounded-lg border border-zinc-700/50 transition">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                            </button>
+                            <button type="button" wire:click="delete({{ $srv->id }})"
+                                    wire:confirm="سرور «{{ $srv->name }}» از پنل حذف شود؟ این عملیات قابل بازگشت نیست."
+                                    wire:loading.attr="disabled" wire:target="delete({{ $srv->id }})"
+                                    aria-label="حذف سرور {{ $srv->name }}" title="حذف سرور"
+                                    class="inline-flex items-center gap-1 p-2 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-lg border border-red-500/20 transition disabled:opacity-50">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                حذف
                             </button>
                         </td>
                     </tr>
