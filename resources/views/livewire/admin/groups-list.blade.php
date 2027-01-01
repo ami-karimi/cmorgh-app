@@ -2,7 +2,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
             <h1 class="text-2xl font-black text-white tracking-wide">گروه‌های کاربری و بسته‌های فروش</h1>
-            <p class="text-xs text-zinc-500 mt-1">امکان تعریف تعرفه، اولویت‌بندی با کشیدن و رها کردن (Drag & Drop)</p>
+            <p class="text-xs text-zinc-500 mt-1">مدیریت تعرفه‌ها، جستجوی پلن و مشاهده تعداد اکانت‌ها</p>
         </div>
 
         <button wire:click="$set('isFormOpen', true)" class="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-brand-600 to-brand-600 hover:from-brand-500 hover:to-brand-500 text-white font-bold text-sm rounded-xl shadow-lg transition-all">
@@ -17,6 +17,15 @@
         </div>
     @endif
 
+    @error('deleteGroup')
+        <div role="alert" class="p-4 mb-6 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl">{{ $message }}</div>
+    @enderror
+
+    @include('livewire.admin.partials.group-filters')
+
+    @if($viewMode === 'list')
+        @include('livewire.admin.partials.group-table')
+    @else
     <div wire:sortable="updateOrder" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         @forelse($groups as $group)
             <div wire:sortable.item="{{ $group->id }}" wire:key="group-{{ $group->id }}" class="bg-zinc-900/40 border {{ $group->is_enabled ? 'border-zinc-700/80' : 'border-red-900/30' }} rounded-2xl p-5 relative shadow-lg group hover:bg-zinc-800/40 transition-all flex flex-col">
@@ -44,6 +53,10 @@
 
                 <div class="space-y-2 mb-6 flex-grow">
                     <div class="flex justify-between items-center text-xs border-b border-zinc-800/50 pb-2">
+                        <span class="text-zinc-500">تعداد اکانت‌های پلن</span>
+                        <span class="font-bold text-white">{{ number_format($group->accounts_count) }}</span>
+                    </div>
+                    <div class="flex justify-between items-center text-xs border-b border-zinc-800/50 pb-2">
                         <span class="text-zinc-500">نوع سرویس</span>
                         <span class="font-bold text-brand-400">{{ $group->serviceGroupLabel() }}</span>
                     </div>
@@ -66,6 +79,7 @@
                         <span class="pointer-events-none rounded-full bg-white shadow-md h-3.5 w-3.5 transition-all duration-200 ease-in-out absolute top-[2px] {{ $group->is_enabled ? 'left-[2px]' : 'right-[2px]' }}"></span>
                     </button>
 
+                    <button type="button" wire:click="delete({{ $group->id }})" wire:confirm="گروه «{{ $group->name }}» حذف شود؟ این عملیات قابل بازگشت نیست." wire:loading.attr="disabled" wire:target="delete" class="px-3 py-1.5 rounded-lg text-xs text-red-400 bg-red-500/10">حذف</button>
                     <button wire:click="edit({{ $group->id }})" class="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-brand-400 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border border-zinc-700">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                         ویرایش
@@ -80,6 +94,9 @@
             </div>
         @endforelse
     </div>
+
+    @endif
+    <div class="mt-5">{{ $groups->links() }}</div>
 
     @if($isFormOpen)
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-sm transition-opacity animate-fade-in">

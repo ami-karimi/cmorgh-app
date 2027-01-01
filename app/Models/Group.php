@@ -12,6 +12,11 @@ class Group extends Model
 
 
 
+    public function accounts()
+    {
+        return $this->hasMany(Accounts::class, 'group_id');
+    }
+
     public function getFinalPriceFor(User $user): float
     {
         $basePrice = (float) ($this->price_reseler ?? 0);
