@@ -36,6 +36,7 @@ class Login extends Component
             'identifier.required' => 'شماره موبایل یا ایمیل خود را وارد کنید.'
         ]);
 
+        $this->identifier = trim($this->identifier);
         // تشخیص ایمیل یا شماره تماس
         if (filter_var($this->identifier, FILTER_VALIDATE_EMAIL)) {
             $this->loginType = 'email';
@@ -43,13 +44,13 @@ class Login extends Component
         } else {
             $this->loginType = 'phone';
 
-            if (!preg_match('/^(0|\+98|0098)?9\d{9}$/', $this->identifier)) {
+            $formattedPhone = $this->normalizePhoneNumber($this->identifier);
+            if (! preg_match('/^\+989[0-9]{9}$/', $formattedPhone)) {
                 $this->addError('identifier', 'فرمت ایمیل یا شماره موبایل صحیح نیست.');
                 return;
             }
 
-            $formattedPhone = $this->normalizePhoneNumber($this->identifier);
-            $existing = User::where('phone', $formattedPhone)->first();
+            $existing = $this->existingPhoneUser();
         }
 
         if ($existing && (int) $existing->is_active !== 1) {
@@ -79,7 +80,8 @@ class Login extends Component
         $credentials = [];
         if ($this->loginType === 'email') {$credentials = ['email' => $this->identifier, 'password' =>$this->password];
         } else {
-            $formattedPhone =$this->normalizePhoneNumber($this->identifier);$credentials = ['phone' => $formattedPhone, 'password' =>$this->password];
+            $existing = $this->existingPhoneUser();
+            $credentials = ['id' => $existing?->id ?? 0, 'password' => $this->password];
         }
 
         $rateKey = 'web-login:' . sha1((string) $this->identifier) . '|' . request()->ip();
@@ -107,7 +109,7 @@ class Login extends Component
     {
         if ($this->loginType === 'email') return;
 
-        if (! User::where('phone', $this->normalizePhoneNumber($this->identifier))->exists()) {
+        if (! $this->existingPhoneUser()) {
             \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::REGISTRATION, 'identifier');
         }
 
@@ -149,9 +151,8 @@ class Login extends Component
             return;
         }
 
-        $formattedPhone = $this->normalizePhoneNumber($this->identifier);
-        $user = User::where('phone', $formattedPhone)->where('is_active', 1)->first();
-        if (! $user || $user->isArchiveCustomer()) {
+        $user = $this->existingPhoneUser();
+        if (! $user || (int) $user->is_active !== 1 || $user->isArchiveCustomer()) {
             $this->addError('otp', 'حساب کاربری فعال یافت نشد.');
             return;
         }
@@ -250,6 +251,25 @@ class Login extends Component
         $this->step = 'check_identifier';
     }
 
+    private function existingPhoneUser(): ?User
+    {
+        $phone = $this->normalizePhoneNumber($this->identifier);
+        if (! preg_match('/^\+98(9[0-9]{9})$/', $phone, $matches)) {
+            return null;
+        }
+        $national = $matches[1];
+        $users = User::whereIn('phone', [$phone, '0'.$national, '0098'.$national, '98'.$national, $national])
+            ->limit(2)->get();
+        // Never guess the owner if legacy data contains duplicate identities.
+        if ($users->count() > 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'identifier' => 'این شماره به بیش از یک حساب متصل است؛ با ایمیل وارد شوید یا با پشتیبانی تماس بگیرید.',
+            ]);
+        }
+
+        return $users->first();
+    }
+
     private function normalizePhoneNumber($number)
     {
         if (empty($number)) return$number;
@@ -260,7 +280,7 @@ class Login extends Component
         $number = preg_replace('/[^0-9\+]/', '',$number);
 
         if (preg_match('/^09[0-9]{9}$/', $number)) return '+98' . substr($number, 1);
-        if (preg_match('/^0098(9[0-9]{9})$/',$number, $matches)) return '+98' .$matches[1];
+        if (preg_match('/^(?:0098|98)(9[0-9]{9})$/',$number, $matches)) return '+98' .$matches[1];
         if (preg_match('/^9[0-9]{9}$/', $number)) return '+98' .$number;
 
         return $number;
