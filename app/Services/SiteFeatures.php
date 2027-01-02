@@ -9,7 +9,9 @@ use Illuminate\Validation\ValidationException;
 class SiteFeatures
 {
     public const RENEWAL = 'ACCOUNT_RENEWAL_ENABLED';
+
     public const STORE = 'STORE_ORDERS_ENABLED';
+
     public const REGISTRATION = 'WEB_REGISTRATION_ENABLED';
 
     public static function enabled(string $feature): bool

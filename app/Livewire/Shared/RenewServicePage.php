@@ -61,7 +61,8 @@ class RenewServicePage extends Component
         $currentUsable = $currentGroup
             && (int) $currentGroup->is_enabled === 1
             && $service->groupProtocol($currentGroup) === $currentProtocol
-            && $currentGroup->planType() === $this->planType;
+            && $currentGroup->planType() === $this->planType
+            && $service->availableGroups($account, Auth::user(), $currentProtocol, $this->planType)->contains('id', $currentGroup->id);
 
         if ($currentUsable) {
             $this->groupId = (int) $currentGroup->id;
@@ -141,6 +142,10 @@ class RenewServicePage extends Component
 
     public function selectGroup(int $groupId): void
     {
+        if (! $this->service()->availableGroups($this->account(), Auth::user(), $this->protocol, $this->planType)->contains('id', $groupId)) {
+            $this->flashError = 'این گروه غیرفعال است یا برای تمدید این سرویس در دسترس نیست.';
+            return;
+        }
         $this->groupId = $groupId;
         $this->resetTransientState();
     }
@@ -255,7 +260,9 @@ class RenewServicePage extends Component
 
     public function selectedGroup(): ?Group
     {
-        return $this->groupId ? Group::find($this->groupId) : null;
+        return $this->groupId
+            ? $this->service()->availableGroups($this->account(), Auth::user(), $this->protocol, $this->planType)->firstWhere('id', (int) $this->groupId)
+            : null;
     }
 
     public function buildQuote(): ?array
@@ -365,7 +372,9 @@ class RenewServicePage extends Component
         $this->protocol = $service->accountProtocol($account);
         $currentGroup = Group::find($account->group_id);
         $this->planType = $currentGroup?->planType() ?? 'volume';
-        $this->groupId = $currentGroup ? (int) $currentGroup->id : $this->firstAvailableGroupId($this->protocol, $this->planType);
+        $available = $service->availableGroups($account, Auth::user(), $this->protocol, $this->planType);
+        $this->groupId = $currentGroup && $available->contains('id', $currentGroup->id)
+            ? (int) $currentGroup->id : $this->firstAvailableGroupId($this->protocol, $this->planType);
         $this->flashError = null;
     }
 
@@ -374,6 +383,12 @@ class RenewServicePage extends Component
         $account = $this->account();
         $role = $this->role();
         $service = $this->service();
+        if ($this->groupId && ! $this->selectedGroup()) {
+            $this->groupId = null;
+            $this->showMigrationWarning = false;
+            $this->migrationConfirmed = false;
+            $this->flashError = 'گروه انتخاب‌شده دیگر برای تمدید در دسترس نیست؛ یک گروه فعال انتخاب کنید.';
+        }
         $quote = $this->buildQuote();
         $current = $quote['current'] ?? $service->currentSummary($account);
         $operations = $service->operationsFor($account);

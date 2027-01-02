@@ -169,7 +169,7 @@ class RenewalService
             $errors[] = 'شما به این سرویس دسترسی ندارید.';
         }
 
-        if ((int) $group->is_enabled !== 1) {
+        if ((int) $group->is_enabled !== 1 || ! Group::whereKey($group->id)->where('is_enabled', 1)->exists()) {
             $errors[] = 'گروه انتخاب‌شده فعال یا قابل فروش نیست.';
         }
 

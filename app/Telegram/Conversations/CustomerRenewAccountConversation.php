@@ -40,8 +40,8 @@ class CustomerRenewAccountConversation extends Conversation
 
         $group = $account->group; // پکیجی که این اکانت روی آن قرار دارد
 
-        if (!$group) {
-            $bot->sendMessage("❌ پکیج متصل به این اکانت در سیستم یافت نشد.");
+        if (!$group || (int) $group->is_enabled !== 1) {
+            $bot->sendMessage("❌ پکیج فعلی غیرفعال شده یا در دسترس نیست؛ برای تمدید، یک پکیج فعال از پنل انتخاب کنید.");
             $this->end();
             return;
         }
@@ -106,8 +106,8 @@ class CustomerRenewAccountConversation extends Conversation
 
                 $group = $account->group;
 
-                if (!$group) {
-                    $bot->sendMessage("❌ پکیج متصل به این اکانت یافت نشد.");
+                if (!$group || (int) $group->is_enabled !== 1) {
+                    $bot->sendMessage("❌ پکیج فعلی غیرفعال شده یا در دسترس نیست؛ برای تمدید، یک پکیج فعال از پنل انتخاب کنید.");
                     $this->end();
                     return;
                 }

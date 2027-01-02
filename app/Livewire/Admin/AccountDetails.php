@@ -117,7 +117,9 @@ class AccountDetails extends Component
     public function openRechargeModal()
     {
         $account = Accounts::findOrFail($this->accountId);
-        $this->recharge_group_id =$account->group_id;
+        $available = Group::where('is_enabled', 1)->forServiceGroup($account->service_group)->orderBy('sort_order')->get();
+        $this->recharge_group_id = $available->contains('id', $account->group_id)
+            ? $account->group_id : $available->first()?->id;
         $this->pay_from_agent_wallet = false;
         $this->isRechargeModalOpen = true;
     }
@@ -125,7 +127,7 @@ class AccountDetails extends Component
     public function confirmRecharge()
     {
         $this->validate([
-            'recharge_group_id' => 'required|exists:groups,id'
+            'recharge_group_id' => ['required', \Illuminate\Validation\Rule::exists('groups', 'id')->where('is_enabled', 1)]
         ]);
 
         $account = Accounts::findOrFail($this->accountId);
