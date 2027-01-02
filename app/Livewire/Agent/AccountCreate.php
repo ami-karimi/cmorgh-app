@@ -177,6 +177,7 @@ class AccountCreate extends Component
 
         DB::beginTransaction();
         try {
+            app(\App\Services\AccountInventory::class)->assertAvailable($totalAccountsToCreate, true);
             $provisioningService = app(AccountProvisioningService::class);
             $targetUser = null;
             $existingUserId = null;

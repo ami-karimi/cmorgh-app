@@ -258,6 +258,7 @@ class AccountCreate extends Component
 
         DB::beginTransaction();
         try {
+            app(\App\Services\AccountInventory::class)->assertAvailable($this->creationType === 'bulk' ? (int) $this->bulkCount : 1, true);
             $created = [];
 
             if ($this->creationType === 'single') {

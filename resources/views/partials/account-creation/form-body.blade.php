@@ -1,3 +1,4 @@
+<x-account-stock />
 @php
     $isAdmin = ($role ?? 'agent') === 'admin';
     $selectedPlan = collect($planCards)->firstWhere('id', (int) $group_id);
@@ -380,7 +381,7 @@
                     </div>
 
                     <button type="submit" wire:loading.attr="disabled" wire:target="submitAccount"
-                            class="commerce-button w-full" style="min-height: 50px;" @disabled($isSubmitting)>
+                            class="commerce-button w-full" style="min-height: 50px;" @disabled($isSubmitting || app(\App\Services\AccountInventory::class)->remaining() === 0)>
                         <span wire:loading.remove wire:target="submitAccount" class="inline-flex items-center gap-2">
                             <x-ui.icon name="check" /> {{ $submitLabel }}
                         </span>
@@ -420,7 +421,7 @@
         </b>
     </div>
     <button type="button" wire:click="primaryAction" wire:loading.attr="disabled" wire:target="primaryAction"
-            class="commerce-button" @disabled($isSubmitting)>
+            class="commerce-button" @disabled($isSubmitting || app(\App\Services\AccountInventory::class)->remaining() === 0)>
         <span wire:loading.remove wire:target="primaryAction">{{ $ready ? 'ساخت اکانت' : 'بررسی و تکمیل' }}</span>
         <span wire:loading wire:target="primaryAction">در حال ساخت…</span>
     </button>

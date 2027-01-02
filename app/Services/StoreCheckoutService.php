@@ -52,6 +52,9 @@ class StoreCheckoutService
                 if ((int) $old->user_id !== (int) $user->id) { $this->fail('سفارش متعلق به این حساب نیست.'); }
                 return $old;
             }
+            if (! $renewAccountId) {
+                app(AccountInventory::class)->assertAvailable();
+            }
             $quote = $this->quote($user, $groupId, $sellerId, $code);
             if ($expectedPrice !== null && $expectedPrice !== $quote['total']) {
                 $this->fail('قیمت یا تخفیف تغییر کرده است؛ مبلغ جدید را بررسی و دوباره تأیید کنید.');
@@ -88,6 +91,9 @@ class StoreCheckoutService
         $order = StoreOrder::lockForUpdate()->findOrFail($orderId);
         if ($order->paid_at) { return; }
         if ($order->status !== 'pending') { $this->fail('این سفارش قابل پرداخت نیست.'); }
+        if (! $order->renewal_account_id) {
+            app(AccountInventory::class)->assertAvailable();
+        }
         $user = User::lockForUpdate()->findOrFail($order->user_id);
         if (Financial::lockedBalance($user->id) < (int) $order->price) { $this->fail('موجودی کیف پول برای مبلغ نهایی سفارش کافی نیست.'); }
         Financial::create([

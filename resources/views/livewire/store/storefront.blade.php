@@ -1,4 +1,5 @@
 <div class="store-page" dir="rtl" x-data="{ openFaq: null }">
+    <x-account-stock />
     <div class="store-container">
 
         {{-- ================= SUCCESS ================= --}}
@@ -461,7 +462,7 @@
                                     @endif
 
                                     <div class="mt-4 flex flex-col sm:flex-row gap-2">
-                                        <button wire:click="goToPayment" class="store-btn store-btn--primary flex-1">ادامه به پرداخت</button>
+                                        <button wire:click="goToPayment" @disabled($orderMode !== 'renew' && app(\App\Services\AccountInventory::class)->remaining() === 0) class="store-btn store-btn--primary flex-1">ادامه به پرداخت</button>
                                         <button wire:click="previousStep" class="store-btn store-btn--secondary">بازگشت</button>
                                     </div>
                                 @else
@@ -521,7 +522,7 @@
                                 @endif
 
                                 <div class="mt-5 flex flex-col sm:flex-row gap-2">
-                                    <button wire:click="submitOrder" wire:loading.attr="disabled" wire:target="submitOrder,receipt" class="store-btn store-btn--primary flex-1" @disabled(auth()->user()->balance < $selectedPlanPrice && $paymentMethod === 'wallet')>
+                                    <button wire:click="submitOrder" wire:loading.attr="disabled" wire:target="submitOrder,receipt" class="store-btn store-btn--primary flex-1" @disabled(($orderMode !== 'renew' && app(\App\Services\AccountInventory::class)->remaining() === 0) || (auth()->user()->balance < $selectedPlanPrice && $paymentMethod === 'wallet'))>
                                         <span wire:loading.remove wire:target="submitOrder,receipt">ثبت سفارش و پرداخت</span>
                                         <span wire:loading wire:target="submitOrder,receipt">در حال پردازش…</span>
                                     </button>

@@ -107,6 +107,8 @@ class AccountProvisioningService
         return DB::transaction(function () use ($userData, $configData, $existingUserId, $payFromAgentWallet, $payFromUserWallet, $customerPriceOverride, $v2rayInboundId) {
 
 
+            app(AccountInventory::class)->consume();
+
             if ($existingUserId) {
                 $user = User::findOrFail($existingUserId);
             } else {

@@ -121,7 +121,7 @@
 
         @if ($cta)
             <button type="button" wire:click="primaryAction" wire:loading.attr="disabled" wire:target="primaryAction"
-                    class="commerce-button w-full" @disabled($isSubmitting)>
+                    class="commerce-button w-full" @disabled($isSubmitting || app(\App\Services\AccountInventory::class)->remaining() === 0)>
                 <span wire:loading.remove wire:target="primaryAction" class="inline-flex items-center gap-1.5">
                     <x-ui.icon name="check" />
                     {{ $ready ? 'ساخت اکانت' : 'تکمیل و ساخت اکانت' }}

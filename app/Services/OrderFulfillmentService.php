@@ -122,7 +122,7 @@ class OrderFulfillmentService
             $safeSqlFailure = $e instanceof \Illuminate\Database\QueryException
                 && preg_match('/insert\s+into\s+[`"]?(accounts|user_accounts)[`"]?\s*\(/i', $e->getSql());
             StoreOrder::whereKey($orderId)->whereNull('account_id')->update([
-                'fulfillment_state'=>!$provisioningStarted || $safeSqlFailure ? 'failed' : 'requires_review',
+                'fulfillment_state'=>!$provisioningStarted || $safeSqlFailure || $e instanceof \App\Exceptions\AccountStockUnavailable ? 'failed' : 'requires_review',
                 'fulfillment_error'=>$e->getMessage(),
             ]);
             report($e);

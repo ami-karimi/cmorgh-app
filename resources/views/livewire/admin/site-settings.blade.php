@@ -37,6 +37,7 @@
             @php
                 $tabs = [
                     'general' => ['icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z', 'title' => 'عمومی و برندینگ'],
+                    'inventory' => ['icon' => 'M20 7l-8-4-8 4m16 0v10l-8 4-8-4V7m16 0l-8 4m-8-4l8 4m0 0v10', 'title' => 'موجودی اکانت‌ها'],
                     'access'  => ['icon' => 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', 'title' => 'دسترسی پروتکل‌ها'],
                     'support' => ['icon' => 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z', 'title' => 'پشتیبانی و قوانین'],
                     'radius'  => ['icon' => 'M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01', 'title' => 'مدیریت RADIUS'],
@@ -95,6 +96,22 @@
                         </div>
                     </div>
                 </div>
+            @endif
+
+            @if($activeTab === 'inventory')
+            <section class="mb-6 p-5 border border-zinc-700 rounded-2xl" aria-label="مدیریت موجودی اکانت">
+                <h3 class="font-bold text-white">موجودی مشترک اکانت‌ها</h3>
+                <x-account-stock />
+                <label for="account-stock" class="block text-sm text-zinc-300 mb-2">موجودی باقی‌مانده جدید</label>
+                <input id="account-stock" type="number" min="0" step="1" wire:model="accountStock" placeholder="نامحدود" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl p-3 text-white">
+                <p class="text-xs text-zinc-400 mt-2">خالی = نامحدود؛ صفر = توقف صدور. مقدار واردشده جایگزین موجودی باقی‌مانده می‌شود. حذف و تمدید اکانت موجودی را تغییر نمی‌دهد.</p>
+                @error('accountStock') <p class="text-rose-400 text-sm mt-2">{{ $message }}</p> @enderror
+                @if(session()->has('stock_message')) <p role="status" class="text-emerald-400 text-sm mt-2">{{ session('stock_message') }}</p> @endif
+                <div class="flex gap-3 mt-4">
+                    <button type="button" wire:click="saveAccountStock" wire:loading.attr="disabled" class="px-4 py-2 rounded-xl bg-brand-600 text-white">ثبت موجودی</button>
+                    <button type="button" wire:click="reloadAccountStock" wire:loading.attr="disabled" class="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-200">بارگذاری موجودی تازه</button>
+                </div>
+            </section>
             @endif
 
             {{-- تب دسترسی --}}

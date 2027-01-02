@@ -17,6 +17,29 @@ class SiteSettings extends Component
 
     public $activeTab = 'general';
 
+    public $accountStock = '';
+
+    #[\Livewire\Attributes\Locked]
+    public ?int $loadedAccountStock = null;
+
+    public function reloadAccountStock(): void
+    {
+        abort_unless(in_array(auth()->user()?->role, ['admin', 'manager'], true), 403);
+        $this->loadedAccountStock = app(\App\Services\AccountInventory::class)->remaining();
+        $this->accountStock = $this->loadedAccountStock ?? '';
+        $this->resetValidation('accountStock');
+    }
+
+    public function saveAccountStock(): void
+    {
+        abort_unless(in_array(auth()->user()?->role, ['admin', 'manager'], true), 403);
+        $this->validate(['accountStock' => 'nullable|integer|min:0|max:2147483647']);
+        $quantity = $this->accountStock === '' || $this->accountStock === null ? null : (int) $this->accountStock;
+        app(\App\Services\AccountInventory::class)->setRemaining($quantity, $this->loadedAccountStock);
+        $this->reloadAccountStock();
+        session()->flash('stock_message', 'موجودی مشترک اکانت ثبت شد.');
+    }
+
     // متغیرهای فرم (منطبق با کلیدهای دیتابیس)
     public $site_title;
     public $qr_watermark;
@@ -36,6 +59,7 @@ class SiteSettings extends Component
 
     public function mount()
     {
+        $this->reloadAccountStock();
         $this->site_title = Setting::get('SITE_TITLE', 'همراه سیمرغ ایران');
         $this->qr_watermark = Setting::get('QR_WATRMARK', 'cmorgh VPN');
         $this->current_logo = Setting::get('SITE_LOGO');

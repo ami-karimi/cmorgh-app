@@ -1,4 +1,5 @@
 <div class="relative w-full">
+    <x-account-stock />
     <div class="flex flex-wrap justify-center gap-2 mb-8" role="group" aria-label="انتخاب دسته سرویس">
         @foreach($categories as $cat)
             <button type="button" wire:click="setCategory('{{ $cat['key'] }}')" wire:loading.attr="disabled" wire:target="setCategory"
