@@ -1,4 +1,5 @@
 <div class="store-page" dir="rtl" x-data="{ openFaq: null }">
+    <x-feature-unavailable :feature="\App\Services\SiteFeatures::STORE" />
     <x-account-stock />
     <div class="store-container">
 
@@ -200,7 +201,7 @@
                                 </div>
 
                                 <div class="store-plan__cta">
-                                    <button type="button" wire:click="selectPlan({{ $plan->id }})" class="store-btn store-btn--primary flex-1">خرید سرویس</button>
+                                    <button type="button" wire:click="selectPlan({{ $plan->id }})" @disabled(! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::STORE)) class="store-btn store-btn--primary flex-1">خرید سرویس</button>
                                     <button type="button" wire:click="openDetails({{ $plan->id }})" class="store-btn store-btn--secondary">جزئیات</button>
                                 </div>
                             </article>
@@ -429,7 +430,7 @@
                                             <p class="mt-1 text-[11px] text-zinc-400 leading-6">شما سرویس هم‌نوع دارید؛ اگر می‌خواهید سرویس فعلی‌تان تمدید شود «تمدید سرویس موجود» را انتخاب کنید. خرید سرویس جدید یک اکانت جداگانه می‌سازد.</p>
                                             <div class="mt-3 grid sm:grid-cols-2 gap-2">
                                                 <label class="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer {{ $orderMode === 'renew' ? 'border-brand-500 bg-brand-500/10' : 'border-zinc-700/60 bg-zinc-950/40' }}">
-                                                    <input type="radio" wire:model.live="orderMode" value="renew" class="mt-1">
+                                                    <input type="radio" wire:model.live="orderMode" value="renew" @disabled(! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::RENEWAL)) class="mt-1">
                                                     <span>
                                                         <strong class="block text-xs font-black text-white">تمدید سرویس موجود</strong>
                                                         <small class="mt-1 block text-[10px] text-zinc-400 leading-5">همان اکانت و کانفیگ فعلی تمدید می‌شود.</small>
@@ -462,7 +463,7 @@
                                     @endif
 
                                     <div class="mt-4 flex flex-col sm:flex-row gap-2">
-                                        <button wire:click="goToPayment" @disabled($orderMode !== 'renew' && app(\App\Services\AccountInventory::class)->remaining() === 0) class="store-btn store-btn--primary flex-1">ادامه به پرداخت</button>
+                                        <button wire:click="goToPayment" @disabled(! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::STORE) || $orderMode !== 'renew' && app(\App\Services\AccountInventory::class)->remaining() === 0) class="store-btn store-btn--primary flex-1">ادامه به پرداخت</button>
                                         <button wire:click="previousStep" class="store-btn store-btn--secondary">بازگشت</button>
                                     </div>
                                 @else
@@ -522,7 +523,7 @@
                                 @endif
 
                                 <div class="mt-5 flex flex-col sm:flex-row gap-2">
-                                    <button wire:click="submitOrder" wire:loading.attr="disabled" wire:target="submitOrder,receipt" class="store-btn store-btn--primary flex-1" @disabled(($orderMode !== 'renew' && app(\App\Services\AccountInventory::class)->remaining() === 0) || (auth()->user()->balance < $selectedPlanPrice && $paymentMethod === 'wallet'))>
+                                    <button wire:click="submitOrder" wire:loading.attr="disabled" wire:target="submitOrder,receipt" class="store-btn store-btn--primary flex-1" @disabled(! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::STORE) || ($orderMode !== 'renew' && app(\App\Services\AccountInventory::class)->remaining() === 0) || (auth()->user()->balance < $selectedPlanPrice && $paymentMethod === 'wallet'))>
                                         <span wire:loading.remove wire:target="submitOrder,receipt">ثبت سفارش و پرداخت</span>
                                         <span wire:loading wire:target="submitOrder,receipt">در حال پردازش…</span>
                                     </button>
@@ -592,7 +593,7 @@
                         <span class="text-xl font-black text-white">{{ number_format((int) $detailPlan->final_sell_price) }} <span class="text-[10px] text-zinc-500 font-normal">تومان</span></span>
                     </div>
 
-                    <button type="button" wire:click="buyFromDetails" class="store-btn store-btn--primary store-btn--block">انتخاب و ادامه خرید</button>
+                    <button type="button" wire:click="buyFromDetails" @disabled(! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::STORE)) class="store-btn store-btn--primary store-btn--block">انتخاب و ادامه خرید</button>
                 </div>
             </div>
         </div>

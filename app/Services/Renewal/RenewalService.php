@@ -154,6 +154,9 @@ class RenewalService
     public function quote(Accounts $account, Group $group, User $actor, array $options = []): array
     {
         $errors = [];
+        if (! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::RENEWAL)) {
+            $errors[] = \App\Services\SiteFeatures::message(\App\Services\SiteFeatures::RENEWAL);
+        }
         $warnings = [];
         $role = $this->access->roleKey($actor);
         [$options['pay_from_user_wallet'], $options['pay_from_agent_wallet']] = $this->paymentPolicy($actor, $options);
@@ -273,6 +276,10 @@ class RenewalService
      */
     public function execute(Accounts $account, Group $group, User $actor, array $options = []): array
     {
+        if (! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::RENEWAL)) {
+            return ['status' => false, 'message' => \App\Services\SiteFeatures::message(\App\Services\SiteFeatures::RENEWAL)];
+        }
+
         $token = isset($options['request_token']) ? substr((string) $options['request_token'], 0, 80) : null;
 
         if (! $this->access->canManage($actor, $account)) {

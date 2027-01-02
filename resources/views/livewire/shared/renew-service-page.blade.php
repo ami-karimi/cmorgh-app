@@ -1,4 +1,5 @@
 <div class="rp rp-{{ $role }}" dir="rtl">
+    <x-feature-unavailable :feature="\App\Services\SiteFeatures::RENEWAL" />
     <style>
         .rp {
             --rp-bg: #080f1d;

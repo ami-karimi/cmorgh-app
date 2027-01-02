@@ -49,6 +49,10 @@ class V2RayAddonService
      */
     public function quote(Accounts $account, int $gb, User $actor): array
     {
+        if (! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::RENEWAL)) {
+            return ['status' => false, 'message' => \App\Services\SiteFeatures::message(\App\Services\SiteFeatures::RENEWAL)];
+        }
+
         if (! $this->v2ray->isV2Ray($account)) {
             return ['status' => false, 'message' => 'این سرویس از نوع V2Ray نیست.'];
         }

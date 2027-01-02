@@ -176,6 +176,7 @@ class Storefront extends Component
 
     public function selectPlan($planId): void
     {
+        \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::STORE, 'wallet');
         $this->selectedPlan = Group::where('is_enabled', 1)->findOrFail($planId);
         if ($this->sellerId && DB::table('agent_hidden_groups')->where('agent_id', $this->sellerId)->where('group_id', $planId)->exists()) {
             abort(403);
@@ -255,6 +256,7 @@ class Storefront extends Component
 
     public function goToPayment()
     {
+        \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::STORE, 'wallet');
         if (! auth()->check()) {
             return redirect()->route('login');
         }
@@ -288,6 +290,7 @@ class Storefront extends Component
 
     public function submitOrder()
     {
+        \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::STORE, 'wallet');
         if (! auth()->check()) {
             return redirect()->route('login');
         }

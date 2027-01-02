@@ -62,6 +62,7 @@ class Login extends Component
         if ($userExists) {
             $this->step = 'login_password';
         } else {
+            \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::REGISTRATION, 'identifier');
             if ($this->loginType === 'email') {
                 $this->addError('identifier', 'حساب کاربری با این ایمیل یافت نشد. برای ثبت‌نام از شماره موبایل استفاده کنید.');
                 return;
@@ -105,6 +106,10 @@ class Login extends Component
     public function requestLoginOtp()
     {
         if ($this->loginType === 'email') return;
+
+        if (! User::where('phone', $this->normalizePhoneNumber($this->identifier))->exists()) {
+            \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::REGISTRATION, 'identifier');
+        }
 
         $otpKey = 'otp:' . sha1((string) $this->identifier);
         if (RateLimiter::tooManyAttempts($otpKey, 5)) {
@@ -203,6 +208,7 @@ class Login extends Component
 
     public function registerNewUser()
     {
+        \App\Services\SiteFeatures::ensureEnabled(\App\Services\SiteFeatures::REGISTRATION, 'identifier');
         $this->validate([
             'name' => 'required|min:3',
             'email' => 'nullable|email|unique:users,email',

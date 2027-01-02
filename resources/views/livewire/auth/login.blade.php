@@ -82,6 +82,8 @@
                 <h1 class="text-xl font-bold text-white tracking-tight">{{ $brand_name ?? 'همراه سیمرغ' }}</h1>
             </div>
 
+            <x-feature-unavailable :feature="\App\Services\SiteFeatures::REGISTRATION" />
+
             <!-- Form Header -->
             <div class="mb-8">
                 <h3 class="text-2xl font-black text-white mb-2 tracking-tight">
@@ -121,7 +123,7 @@
                         @enderror
                     </div>
 
-                    <button type="submit" wire:loading.attr="disabled" class="w-full py-3.5 mt-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 transition-all duration-300 shadow-[0_8px_20px_-6px_rgba(59,130,246,0.4)] hover:shadow-[0_12px_25px_-8px_rgba(59,130,246,0.6)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
+                    <button type="submit" @disabled($step === 'register' && ! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::REGISTRATION)) wire:loading.attr="disabled" class="w-full py-3.5 mt-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 transition-all duration-300 shadow-[0_8px_20px_-6px_rgba(59,130,246,0.4)] hover:shadow-[0_12px_25px_-8px_rgba(59,130,246,0.6)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
                         <span wire:loading.remove wire:target="submitForm">ادامه</span>
                         <span wire:loading wire:target="submitForm" class="flex items-center gap-2">
                             <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>
@@ -184,7 +186,7 @@
                         <span class="text-xs text-zinc-500">ورود پیامکی برای شماره موبایل</span>
                     </div>
 
-                    <button type="submit" wire:loading.attr="disabled" class="w-full py-3.5 mt-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 transition-all duration-300 shadow-[0_8px_20px_-6px_rgba(59,130,246,0.4)] hover:shadow-[0_12px_25px_-8px_rgba(59,130,246,0.6)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
+                    <button type="submit" @disabled($step === 'register' && ! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::REGISTRATION)) wire:loading.attr="disabled" class="w-full py-3.5 mt-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 transition-all duration-300 shadow-[0_8px_20px_-6px_rgba(59,130,246,0.4)] hover:shadow-[0_12px_25px_-8px_rgba(59,130,246,0.6)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
                         <span wire:loading.remove wire:target="submitForm">ورود به پنل</span>
                         <span wire:loading wire:target="submitForm" class="flex items-center gap-2">
                             <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>
@@ -290,7 +292,7 @@
 
                     </div>
 
-                    <button type="submit" wire:loading.attr="disabled" class="w-full mt-4 py-3.5 rounded-xl text-sm font-bold text-zinc-900 bg-white hover:bg-zinc-200 transition-all duration-300 shadow-[0_0_15px_rgba(255,255,255,0.1)] hover:shadow-[0_0_25px_rgba(255,255,255,0.2)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
+                    <button type="submit" @disabled($step === 'register' && ! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::REGISTRATION)) wire:loading.attr="disabled" class="w-full mt-4 py-3.5 rounded-xl text-sm font-bold text-zinc-900 bg-white hover:bg-zinc-200 transition-all duration-300 shadow-[0_0_15px_rgba(255,255,255,0.1)] hover:shadow-[0_0_25px_rgba(255,255,255,0.2)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
                         <span wire:loading.remove wire:target="submitForm">تایید و ورود</span>
                         <span wire:loading wire:target="submitForm" class="flex items-center gap-2">
                             <svg class="w-4 h-4 animate-spin text-zinc-900" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>
@@ -417,7 +419,7 @@
                         </div>
                     </div>
 
-                    <button type="submit" wire:loading.attr="disabled" class="w-full py-3.5 mt-4 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 transition-all duration-300 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.3)] hover:shadow-[0_12px_25px_-8px_rgba(16,185,129,0.5)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
+                    <button type="submit" @disabled($step === 'register' && ! \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::REGISTRATION)) wire:loading.attr="disabled" class="w-full py-3.5 mt-4 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 transition-all duration-300 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.3)] hover:shadow-[0_12px_25px_-8px_rgba(16,185,129,0.5)] hover:-translate-y-0.5 flex justify-center items-center gap-2">
                         <span wire:loading.remove wire:target="submitForm">ایجاد حساب و اتصال</span>
                         <span wire:loading wire:target="submitForm" class="flex items-center gap-2">
                             <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4-4H4z"></path></svg>

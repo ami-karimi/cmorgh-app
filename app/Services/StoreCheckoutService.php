@@ -55,6 +55,10 @@ class StoreCheckoutService
             if (! $renewAccountId) {
                 app(AccountInventory::class)->assertAvailable();
             }
+            SiteFeatures::ensureEnabled(SiteFeatures::STORE, 'wallet');
+            if ($renewAccountId) {
+                SiteFeatures::ensureEnabled(SiteFeatures::RENEWAL, 'renewal');
+            }
             $quote = $this->quote($user, $groupId, $sellerId, $code);
             if ($expectedPrice !== null && $expectedPrice !== $quote['total']) {
                 $this->fail('قیمت یا تخفیف تغییر کرده است؛ مبلغ جدید را بررسی و دوباره تأیید کنید.');

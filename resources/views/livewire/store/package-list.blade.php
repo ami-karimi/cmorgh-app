@@ -1,4 +1,5 @@
 <div class="relative w-full">
+    <x-feature-unavailable :feature="\App\Services\SiteFeatures::STORE" />
     <x-account-stock />
     <div class="flex flex-wrap justify-center gap-2 mb-8" role="group" aria-label="انتخاب دسته سرویس">
         @foreach($categories as $cat)
@@ -32,7 +33,11 @@
                     <div class="store-meta-row"><span>دستگاه هم‌زمان</span><b>{{ $package->multi_login ?: 1 }} دستگاه</b></div>
                 </div>
                 <div class="store-plan__cta">
+                    @if(\App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::STORE))
                     <a href="{{ route('store.index', ['category' => $package->catalog_category, 'plan' => $package->id]) }}" wire:navigate class="store-btn store-btn--primary flex-1">انتخاب و خرید</a>
+                    @else
+                        <button type="button" disabled class="store-btn store-btn--secondary flex-1">سفارش غیرفعال است</button>
+                    @endif
                 </div>
             </article>
         @empty

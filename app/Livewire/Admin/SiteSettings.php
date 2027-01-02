@@ -52,6 +52,9 @@ class SiteSettings extends Component
     public $create_v2_account;
     public $v2ray_extra_traffic_price_per_gb;
     public $maintenance_mode;
+    public bool $account_renewal_enabled = true;
+    public bool $store_orders_enabled = true;
+    public bool $web_registration_enabled = true;
 
     // متغیرهای مربوط به فایل
     public $logo;
@@ -60,6 +63,9 @@ class SiteSettings extends Component
     public function mount()
     {
         $this->reloadAccountStock();
+        $this->account_renewal_enabled = \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::RENEWAL);
+        $this->store_orders_enabled = \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::STORE);
+        $this->web_registration_enabled = \App\Services\SiteFeatures::enabled(\App\Services\SiteFeatures::REGISTRATION);
         $this->site_title = Setting::get('SITE_TITLE', 'همراه سیمرغ ایران');
         $this->qr_watermark = Setting::get('QR_WATRMARK', 'cmorgh VPN');
         $this->current_logo = Setting::get('SITE_LOGO');
@@ -76,7 +82,11 @@ class SiteSettings extends Component
 
     public function save()
     {
+        abort_unless(in_array(auth()->user()?->role, ['admin', 'manager'], true), 403);
         $this->validate([
+            'account_renewal_enabled' => 'required|boolean',
+            'store_orders_enabled' => 'required|boolean',
+            'web_registration_enabled' => 'required|boolean',
             'site_title' => 'required|string|max:255',
             'logo' => 'nullable|image|max:2048',
             'v2ray_extra_traffic_price_per_gb' => 'nullable|numeric|min:0',
@@ -88,6 +98,10 @@ class SiteSettings extends Component
             Setting::set('SITE_LOGO', $logoUrl, 'general', 'public');
             $this->current_logo = $logoUrl;
         }
+
+        Setting::set(\App\Services\SiteFeatures::RENEWAL, $this->account_renewal_enabled ? '1' : '0');
+        Setting::set(\App\Services\SiteFeatures::STORE, $this->store_orders_enabled ? '1' : '0');
+        Setting::set(\App\Services\SiteFeatures::REGISTRATION, $this->web_registration_enabled ? '1' : '0');
 
         Setting::set('SITE_TITLE', $this->site_title, 'general', 'public');
         Setting::set('QR_WATRMARK', $this->qr_watermark, 'general', 'public');
